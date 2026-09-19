@@ -53,9 +53,11 @@ module trishul_core
   // -----------------------------------------------------------------------
   logic [63:0] csr_satp;
   logic        csr_mxr, csr_sum;
+  logic        csr_tvm, csr_tsr;       // mstatus.TVM / mstatus.TSR
   logic [63:0] mmu_resp_paddr;
   logic        walker_cycle;
   logic        cboz_stall;             // Zicboz cbo.zero multi-beat FSM stall
+  logic        is_rvc;                 // fetched instruction is 16-bit RVC (IF)
 
   // Speculative fetch: forward declarations from the BP block at the bottom.
   logic        bpred_predicted_taken;
@@ -66,7 +68,7 @@ module trishul_core
     else if (ex_redirect)            pc_if_next = ex_target;
     else if (stall_if)               pc_if_next = pc_if;
     else if (bpred_predicted_taken)  pc_if_next = bpred_predicted_target;
-    else                             pc_if_next = pc_if + 64'd4;
+    else                             pc_if_next = pc_if + (is_rvc ? 64'd2 : 64'd4);
   end
 
   always_ff @(posedge clk) begin
@@ -165,11 +167,13 @@ module trishul_core
   // ==========================================================================
   // IF — decompress pass: if the fetched word's low 2 bits are not 11, the
   // lower 16 bits are a compressed (RVC) instruction.  Expand it inline.
-  // Limitation: PC advances by 4 always; programs must place RVC at 4-byte
-  // boundaries (full RVC alignment / cross-word straddling = v2).
+  // Instruction memory returns the 32 bits at any halfword address, so an
+  // RVC instruction advances the PC by 2 and a 32-bit instruction may start on
+  // a 2-byte boundary (and straddle a 64-bit memory word).  The RVC flag rides
+  // down the pipe (ifid_rvc/idex_rvc) so the fall-through / link address is
+  // pc+2 for compressed instructions (c.jal/c.jalr link, not-taken branches).
   // ==========================================================================
   logic [31:0] expanded_instr;
-  logic        is_rvc;
   logic        rvc_illegal;
   trishul_compress u_compress (
     .instr16        (imem_rdata[15:0]),
@@ -189,6 +193,7 @@ module trishul_core
   logic [31:0] ifid_instr;
   logic        ifid_bp_taken;       // predictor said "taken" for this fetch
   logic [63:0] ifid_bp_target;      // predicted target (only meaningful if bp_taken)
+  logic        ifid_rvc;            // instruction was fetched as 16-bit RVC
   logic        ifid_ifault;         // this fetch took an instruction page fault
   logic [63:0] ifid_ifault_va;      // faulting virtual PC (-> stval)
   logic [3:0]  ifid_ifault_cause;   // 12 (instruction page fault)
@@ -200,13 +205,13 @@ module trishul_core
   always_ff @(posedge clk) begin
     if (rst) begin
       ifid_pc <= 64'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
-      ifid_bp_taken <= 1'b0; ifid_bp_target <= 64'h0;
+      ifid_bp_taken <= 1'b0; ifid_bp_target <= 64'h0; ifid_rvc <= 1'b0;
       ifid_ifault <= 1'b0; ifid_ifault_va <= 64'h0; ifid_ifault_cause <= 4'h0;
     end else if (full_stall) begin
       // hold
     end else if (flush_ifid) begin
       ifid_pc <= 64'h0; ifid_valid <= 1'b0; ifid_instr <= NOP_INSTR;
-      ifid_bp_taken <= 1'b0; ifid_bp_target <= 64'h0;
+      ifid_bp_taken <= 1'b0; ifid_bp_target <= 64'h0; ifid_rvc <= 1'b0;
       ifid_ifault <= 1'b0; ifid_ifault_va <= 64'h0; ifid_ifault_cause <= 4'h0;
     end else if (stall_if) begin
       // hold
@@ -217,6 +222,7 @@ module trishul_core
       ifid_instr     <= if_page_fault ? NOP_INSTR : fetched_instr;
       ifid_bp_taken  <= bpred_predicted_taken;
       ifid_bp_target <= bpred_predicted_target;
+      ifid_rvc       <= is_rvc;
       ifid_ifault       <= if_page_fault;
       ifid_ifault_va    <= if_fault_va;
       ifid_ifault_cause <= if_fault_cause;
@@ -289,6 +295,7 @@ module trishul_core
   logic [2:0]  idex_funct3;
   logic        idex_valid;
   logic        idex_bp_taken;       // predictor's verdict at fetch time
+  logic        idex_rvc;            // 16-bit (RVC) instruction: next PC is pc+2
   logic [63:0] idex_bp_target;      // predictor's target
   logic        idex_ifault;         // instruction page fault carried from IF
   logic [63:0] idex_ifault_va;      // faulting virtual PC (-> stval)
@@ -314,7 +321,7 @@ module trishul_core
       idex_rs1 <= 5'h0; idex_rs2 <= 5'h0; idex_rd <= 5'h0;
       idex_imm <= 64'h0; idex_ctrl <= '0;
       idex_csr_addr <= 12'h0; idex_funct3 <= 3'h0; idex_valid <= 1'b0;
-      idex_bp_taken <= 1'b0; idex_bp_target <= 64'h0;
+      idex_bp_taken <= 1'b0; idex_bp_target <= 64'h0; idex_rvc <= 1'b0;
       idex_ifault <= 1'b0; idex_ifault_va <= 64'h0; idex_ifault_cause <= 4'h0;
     end else if (full_stall || stall_id) begin
       // hold
@@ -337,6 +344,7 @@ module trishul_core
       idex_valid     <= ifid_valid;
       idex_bp_taken  <= ifid_bp_taken;
       idex_bp_target <= ifid_bp_target;
+      idex_rvc       <= ifid_rvc;
       idex_ifault       <= ifid_ifault;
       idex_ifault_va    <= ifid_ifault_va;
       idex_ifault_cause <= ifid_ifault_cause;
@@ -807,7 +815,7 @@ module trishul_core
   assign jalr_target     = {jalr_target_pre[63:1], 1'b0};
 
   logic [63:0] ex_pc4;
-  assign ex_pc4 = idex_pc + 64'd4;
+  assign ex_pc4 = idex_pc + (idex_rvc ? 64'd2 : 64'd4);   // fall-through / link
 
   logic [63:0] branch_target;
   assign branch_target = idex_pc + idex_imm;
@@ -889,7 +897,14 @@ module trishul_core
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_BREAKPOINT;
       ex_trap_tval  = idex_pc;
-    end else if (idex_valid && idex_ctrl.is_illegal) begin
+    end else if (idex_valid && (idex_ctrl.is_illegal ||
+                                (idex_ctrl.is_csr && csr_illegal) ||
+                                ((csr_priv == PRIV_S) && csr_tvm && is_sfence) ||
+                                ((csr_priv == PRIV_S) && csr_tsr && is_sret))) begin
+      // csr_illegal: CSR access above the current privilege level, a write
+      // to a read-only CSR, or S-mode satp access with mstatus.TVM=1 (see
+      // trishul_csr.sv).  mstatus.TVM also traps S-mode SFENCE.VMA and
+      // mstatus.TSR traps S-mode SRET.
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_ILLEGAL;
       ex_trap_tval  = {32'h0, idex_instr};
@@ -920,7 +935,10 @@ module trishul_core
     .csr_we      (csr_we),
     .csr_addr    (idex_csr_addr),
     .csr_op      (idex_funct3),
-    .csr_wdata   (ex_fwd_rs1),
+    // CSRR[WSC]I (funct3[2]=1) take the 5-bit zimm from the rs1 field, not
+    // the value of register x[rs1].
+    .csr_wdata   (idex_funct3[2] ? {59'h0, idex_rs1} : ex_fwd_rs1),
+    .csr_no_write(idex_funct3[1] && (idex_rs1 == 5'd0)),
     .csr_rdata   (csr_rdata),
     .csr_illegal (csr_illegal),
     .trap_en     (trap_en_csr),
@@ -942,6 +960,8 @@ module trishul_core
     .satp_out         (csr_satp),
     .mstatus_mxr_out  (csr_mxr),
     .mstatus_sum_out  (csr_sum),
+    .mstatus_tvm_out  (csr_tvm),
+    .mstatus_tsr_out  (csr_tsr),
     .frm_out          (csr_frm),
     // The DP/DCMP FPUs are combinational (complete in EX), so accumulate their
     // exception flags from the EX stage — a following fsflags/csrr sees them
@@ -980,9 +1000,9 @@ module trishul_core
   logic        mispredict;
 
   always_comb begin
-    speculated_next = idex_bp_taken ? idex_bp_target : (idex_pc + 64'd4);
+    speculated_next = idex_bp_taken ? idex_bp_target : ex_pc4;
 
-    correct_next = idex_pc + 64'd4;
+    correct_next = ex_pc4;
     if (idex_valid) begin
       if      (idex_ctrl.is_jalr)                    correct_next = jalr_target;
       else if (idex_ctrl.is_jal)                     correct_next = eff_alu_result;
@@ -1020,8 +1040,18 @@ module trishul_core
   priv_t       exmem_priv;
   logic [4:0]  exmem_amo_op;          // funct5 of the AMO (instr[31:27])
 
+  // Only a trap (on the EX instruction itself or on the older MEM
+  // instruction) or an xRET kills the EX instruction.  A plain misprediction
+  // redirect must still let the EX instruction retire: a mispredicted JAL/JALR
+  // writes its link register, and an older MEM op must still update the LR/SC
+  // reservation (mem_retire).  Flushing EX/MEM on every redirect used to drop
+  // the link write of every mispredicted JAL/JALR (riscv-tests rv64ui jal,
+  // jalr, fence_i).
+  logic ex_redirect_kills_ex;
+  assign ex_redirect_kills_ex = trap_en_csr || (idex_valid && (is_mret || is_sret));
+
   logic flush_exmem;
-  assign flush_exmem = flush_ex || (ex_redirect && !full_stall);
+  assign flush_exmem = flush_ex || (ex_redirect && ex_redirect_kills_ex && !full_stall);
 
   // Store data: FSD sources its 64-bit datum from the (forwarded) F register;
   // every other store uses the integer rs2.

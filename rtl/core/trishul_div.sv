@@ -12,10 +12,9 @@
 // W-variants (DIVW/DIVUW/REMW/REMUW) operate on the lower 32 bits then
 // sign-extend the result to 64 bits.
 //
-// Integration note for Trishul v1: the existing trishul_alu.sv contains
-// combinational div ops that pass the smoke tests.  This module is provided
-// as a synthesis-friendly replacement; to use it the EX stage would
-// stall while busy and use this module's output.  Not yet wired in.
+// Integration: trishul_core.sv instantiates this unit (u_div); the EX stage
+// stalls (div_stall) until `done` and then takes `result` in place of the
+// combinational ALU value.
 // ============================================================================
 
 `default_nettype none
@@ -105,7 +104,8 @@ module trishul_div
     // Overflow: quotient = INT_MIN, remainder = 0.
     if (b_zero) begin
       special_q = 64'hFFFF_FFFF_FFFF_FFFF;
-      special_r = a;
+      // W-variants return the sign-extended 32-bit dividend.
+      special_r = op_is_w(op) ? {{32{a[31]}}, a[31:0]} : a;
     end else if (overflow) begin
       special_q = op_is_w(op) ? {32'hFFFF_FFFF, 32'h8000_0000} : 64'h8000_0000_0000_0000;
       special_r = 64'h0;
@@ -137,7 +137,9 @@ module trishul_div
           is_signed <= op_is_signed(op);
           dividend  <= a_abs;
           divisor   <= b_abs;
-          remainder_w <= {64'h0, a_abs};
+          // W-variants iterate only 32 times, so the 32-bit dividend must sit
+          // in the TOP half of the low word to be shifted out MSB-first.
+          remainder_w <= op_is_w(op) ? {64'h0, a_abs[31:0], 32'h0} : {64'h0, a_abs};
           quotient  <= 64'h0;
           cnt       <= 7'h0;
           if (op_is_signed(op)) begin
@@ -152,7 +154,10 @@ module trishul_div
             // because the assignment above is non-blocking).
             result <= op_is_rem(op) ? special_r : special_q;
             done   <= 1'b1;
-            state  <= S_DONE;
+            // Result is final: return to IDLE directly.  Going through S_DONE
+            // would emit a second `done` pulse with a stale quotient, which
+            // a back-to-back divide in EX would consume as its own result.
+            state  <= S_IDLE;
           end else begin
             state <= S_BUSY;
           end

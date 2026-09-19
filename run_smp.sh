@@ -23,10 +23,29 @@ python programs/build_smp.py
 echo "=== POSITIVE (coherent LR/SC, snoop ON) ==="
 $IVL -g2012 -I rtl/core -I rtl/soc -o sim/tb_smp \
   $CORE rtl/soc/trishul_smp.sv tb/tb_trishul_smp.sv 2>&1 | grep -viE "warning|sorry" || true
-$VVP sim/tb_smp +IMEM=programs/build/smp.hex 2>&1 | grep -viE "^VCD|Not enough"
+pos=$($VVP sim/tb_smp +IMEM=programs/build/smp.hex 2>&1 | grep -viE "^VCD|Not enough")
+echo "$pos"
+rc=0
+if echo "$pos" | grep -q "\[TB\] PASS - both harts ran"; then
+  echo ">> positive OK (coherent LR/SC passed)"
+else
+  echo ">> positive UNEXPECTED (should PASS)"; rc=1
+fi
 
 echo
 echo "=== NEGATIVE control (snoop OFF: -DTRISHUL_SMP_NOSNOOP) ==="
 $IVL -g2012 -DTRISHUL_SMP_NOSNOOP -I rtl/core -I rtl/soc -o sim/tb_smp_ns \
   $CORE rtl/soc/trishul_smp.sv tb/tb_trishul_smp.sv 2>&1 | grep -viE "warning|sorry" || true
-$VVP sim/tb_smp_ns +IMEM=programs/build/smp.hex 2>&1 | grep -viE "^VCD|Not enough"
+neg=$($VVP sim/tb_smp_ns +IMEM=programs/build/smp.hex 2>&1 | grep -viE "^VCD|Not enough")
+echo "$neg"
+# The control must fail specifically by losing updates (tohost=2), not by
+# timing out or failing to build.
+if echo "$neg" | grep -q "\[TB\] FAIL - tohost==0x0000000000000002"; then
+  echo ">> negative control OK (correctly FAILED with lost updates)"
+else
+  echo ">> negative control UNEXPECTED (should FAIL with tohost=2)"; rc=1
+fi
+
+echo
+[ $rc -eq 0 ] && echo "== SMP CHECKS OK ==" || echo "== SMP CHECKS FAILED =="
+exit $rc
