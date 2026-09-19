@@ -1,7 +1,7 @@
 // ============================================================================
-// astrav_fdivsqrt.sv — ITERATIVE (multi-cycle) single-precision FDIV.S / FSQRT.S.
+// nandaka_fdivsqrt.sv — ITERATIVE (multi-cycle) single-precision FDIV.S / FSQRT.S.
 //
-// The combinational FDIV/FSQRT in astrav_fpu are bit-exact but synthesis-hostile
+// The combinational FDIV/FSQRT in nandaka_fpu are bit-exact but synthesis-hostile
 // (a 51-bit combinational divide / 27-deep unrolled sqrt won't LUT-map or meet
 // timing). This unit computes the *same* results digit-serially with a
 // start/busy/done handshake, so it synthesizes cleanly. Special-case, exponent,
@@ -13,7 +13,7 @@
 // ============================================================================
 `default_nettype none
 
-module astrav_fdivsqrt (
+module nandaka_fdivsqrt (
   input  wire        clk,
   input  wire        rst,
   input  wire        start,     // 1-cycle pulse (ignored while busy)

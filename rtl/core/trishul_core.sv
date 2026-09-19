@@ -594,7 +594,7 @@ module trishul_core
   );
 
   // --------------------------------------------------------------------------
-  // Single-precision 'F' extension datapath (via the proven astrav_fpu).
+  // Single-precision 'F' extension datapath (via the proven nandaka_fpu).
   // Operands are NaN-unboxed from the 64-bit F registers: a properly boxed SP
   // value has all-ones upper 32 bits; anything else feeds the canonical NaN.
   // FCVT.S.W/S.WU take an INTEGER source (low 32 bits of the integer operand).
@@ -611,7 +611,7 @@ module trishul_core
   wire [31:0] sp_b = sp_unbox_rs2;
   logic [31:0] sp_y;
   logic [4:0]  sp_flags;
-  astrav_fpu #(.DIVSQRT(0)) u_sp_fpu (   // FDIV.S/FSQRT.S handled by iterative unit
+  nandaka_fpu #(.DIVSQRT(0)) u_sp_fpu (   // FDIV.S/FSQRT.S handled by iterative unit
     .op    (idex_ctrl.fp_sp_op),         // connect by width to fpu_op_e
     .rm    (ex_fp_rm),
     .a     (sp_a), .b (sp_b), .c (sp_unbox_rs3),   // c = FMA third operand
@@ -669,7 +669,7 @@ module trishul_core
     else if (fdiv_start) fdiv_inflight <= 1'b1;
     else if (fdiv_done)  fdiv_inflight <= 1'b0;
   end
-  astrav_fdivsqrt u_sp_fds (
+  nandaka_fdivsqrt u_sp_fds (
     .clk(clk), .rst(rst), .start(fdiv_start && ex_is_fdiv_sp), .is_sqrt(ex_is_fsqrt),
     .rm(ex_fp_rm), .a(sp_unbox_rs1), .b(sp_unbox_rs2),
     .busy(sp_fds_busy), .done(sp_fds_done), .y(sp_fds_y), .flags(sp_fds_flags)
