@@ -1,0 +1,5 @@
+build.sh 0 1 0
+run_fp.sh 0 21 3 # KNOWN: rv64ud/fdiv and rv64ud/recoding fail (double-precision FPU bug)
+run_protokernel.sh 0 2 3
+run_sbi.sh 0 2 3
+run_smp.sh 0 1 1
