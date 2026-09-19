@@ -29,8 +29,9 @@ $srcs = @(
     "rtl\core\trishul_fpu_cvt.sv",
     "rtl\core\trishul_fpu_f2f.sv",
     "rtl\core\trishul_fpu_fma.sv",
-    "..\fpu\rtl\nandaka_fpu.sv",
-    "..\fpu\rtl\nandaka_fdivsqrt.sv",
+    "rtl\core\trishul_fdivsqrt_dp.sv",
+    "shared\fpu\rtl\nandaka_fpu.sv",
+    "shared\fpu\rtl\nandaka_fdivsqrt.sv",
     "rtl\core\trishul_alu.sv",
     "rtl\core\trishul_regfile.sv",
     "rtl\core\trishul_fregfile.sv",
@@ -68,4 +69,14 @@ if ($LASTEXITCODE -ne 0) { throw "iverilog failed" }
 Write-Host "Running..."
 $plusargs = @("+IMEM=programs\build\smoke.hex")
 if ($Action -eq "trace") { $plusargs += "+TRACE=1" }
-& $VVP sim\tb_trishul @plusargs
+# tb_trishul always ends with $finish (vvp exits 0), so judge the verdict from
+# its output: require the PASS line and no FAIL/assertion ERROR lines.
+$out = & $VVP sim\tb_trishul @plusargs 2>&1
+$outstr = $out -join "`n"
+Write-Host $outstr
+if (($outstr -match "\[TB\] PASS") -and -not ($outstr -match "\[TB\] FAIL|ERROR")) {
+    Write-Host "== smoke: PASS =="
+    exit 0
+}
+Write-Host "== smoke: FAIL (no PASS verdict, or FAIL/ERROR reported) =="
+exit 1

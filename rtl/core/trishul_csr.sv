@@ -19,6 +19,7 @@ module trishul_csr
   input  logic [11:0] csr_addr,
   input  logic [2:0]  csr_op,
   input  logic [63:0] csr_wdata,
+  input  logic        csr_no_write,     // CSRRS/CSRRC[I] with rs1/zimm == 0
   output logic [63:0] csr_rdata,
   output logic        csr_illegal,
 
@@ -49,6 +50,8 @@ module trishul_csr
   output logic [63:0] satp_out,           // for MMU
   output logic        mstatus_mxr_out,
   output logic        mstatus_sum_out,
+  output logic        mstatus_tvm_out,    // trap S-mode satp / SFENCE.VMA
+  output logic        mstatus_tsr_out,    // trap S-mode SRET
 
   output logic [2:0]  frm_out,            // 'D' extension dynamic rounding mode
   input  logic [4:0]  fp_flags_i,         // per-op FP exception flags (from FPU)
@@ -97,10 +100,12 @@ module trishul_csr
   localparam ADDR_MIMPID    = 12'hF13;
 
   // mstatus writable mask — same fields as RV32; in RV64 also UXL/SXL in [33:32]/[35:34]
-  // but we hardwire those to 10 (RV64).
-  localparam logic [63:0] MSTATUS_WMASK = 64'h0000_0000_0008_19AA;
-  localparam logic [63:0] SSTATUS_RMASK = 64'h0000_0000_0008_0122;
-  localparam logic [63:0] SSTATUS_WMASK = 64'h0000_0000_0008_0122;
+  // but we hardwire those to 10 (RV64).  Writable: SIE, MIE, SPIE, MPIE, SPP,
+  // MPP, SUM (18), MXR (19), TVM (20), TSR (22).  TW (21), FS, MPRV are
+  // read-only 0.  sstatus also shows the read-only UXL field ([33:32]).
+  localparam logic [63:0] MSTATUS_WMASK = 64'h0000_0000_005C_19AA;
+  localparam logic [63:0] SSTATUS_RMASK = 64'h0000_0003_000C_0122;
+  localparam logic [63:0] SSTATUS_WMASK = 64'h0000_0000_000C_0122;
 
   // MISA: MXL=10 (RV64) in [63:62]; bits set: I(8), M(12), A(0), C(2), S(18), U(20)
   localparam logic [63:0] MISA_VAL = {2'b10, 41'h0, 1'b0, 1'b1, 1'b0, 1'b1,
@@ -111,6 +116,7 @@ module trishul_csr
   // = 0x8000_0000_0014_1105
 
   logic [63:0] mstatus_r;
+  logic        ssip_r;          // mip.SSIP: software-writable S-mode software interrupt
   logic [63:0] medeleg_r, mideleg_r, mie_r;
   logic [63:0] mtvec_r, mscratch_r, mepc_r, mcause_r, mtval_r;
   logic [63:0] stvec_r, sscratch_r, sepc_r, scause_r, stval_r;
@@ -134,6 +140,7 @@ module trishul_csr
   logic [63:0] mip_comb;
   always_comb begin
     mip_comb       = 64'h0;
+    mip_comb[1]    = ssip_r;         // SSIP (written via mip, or sip when delegated)
     mip_comb[3]    = msip;
     mip_comb[5]    = sstc_stip;      // Sstc supervisor-timer pending
     mip_comb[7]    = mtip;
@@ -148,9 +155,22 @@ module trishul_csr
   always_comb sie_r = mie_r    & mideleg_r;
   always_comb sip_r = mip_comb & mideleg_r;
 
+  // Illegal CSR access (raised as an illegal-instruction trap by the core):
+  //   * csr_addr[9:8] encodes the lowest privilege allowed to access the CSR;
+  //     accessing it from a lower privilege is illegal (e.g. U-mode reading
+  //     sstatus or writing mscratch).
+  //   * csr_addr[11:10] == 2'b11 marks a read-only CSR; any access that
+  //     writes it (CSRRW/CSRRWI always, CSRRS/CSRRC[I] with a nonzero source)
+  //     is illegal.
+  always_comb begin
+    csr_illegal = (priv_r < csr_addr[9:8]) ||
+                  ((csr_addr[11:10] == 2'b11) && !csr_no_write) ||
+                  // mstatus.TVM: S-mode access to satp traps.
+                  ((csr_addr == ADDR_SATP) && (priv_r == PRIV_S) && mstatus_r[20]);
+  end
+
   // Read mux
   always_comb begin
-    csr_illegal = 1'b0;
     case (csr_addr)
       ADDR_FFLAGS   : csr_rdata = {59'h0, fflags_r};
       ADDR_FRM      : csr_rdata = {61'h0, frm_r};
@@ -297,6 +317,8 @@ module trishul_csr
   assign frm_out         = frm_r;
   assign mstatus_mxr_out = mstatus_r[19];      // bit 19 = MXR
   assign mstatus_sum_out = mstatus_r[18];      // bit 18 = SUM
+  assign mstatus_tvm_out = mstatus_r[20];      // bit 20 = TVM
+  assign mstatus_tsr_out = mstatus_r[22];      // bit 22 = TSR
 
   integer po;
   always_comb begin
@@ -310,6 +332,7 @@ module trishul_csr
   always_ff @(posedge clk) begin
     if (rst) begin
       mstatus_r  <= 64'h0000_000A_0000_1800;  // SXL=10, UXL=10, MPP=11
+      ssip_r     <= 1'b0;
       medeleg_r  <= 64'h0; mideleg_r <= 64'h0;
       mie_r      <= 64'h0; mtvec_r   <= 64'h0;
       mscratch_r <= 64'h0; mepc_r    <= 64'h0;
@@ -372,6 +395,8 @@ module trishul_csr
           ADDR_MEDELEG  : medeleg_r <= csr_new & 64'h0000_B3FF;
           ADDR_MIDELEG  : mideleg_r <= csr_new & 64'h0000_0222;
           ADDR_MIE      : mie_r     <= csr_new & 64'h0000_0AAA;
+          ADDR_MIP      : ssip_r    <= csr_new[1];   // only SSIP is writable
+          ADDR_SIP      : if (mideleg_r[1]) ssip_r <= csr_new[1];
           ADDR_MTVEC    : mtvec_r   <= {csr_new[63:2], csr_new[1:0] & 2'b01};
           ADDR_MSCRATCH : mscratch_r <= csr_new;
           ADDR_MEPC     : mepc_r    <= {csr_new[63:1], 1'b0};

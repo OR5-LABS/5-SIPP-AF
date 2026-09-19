@@ -76,9 +76,11 @@ module trishul_smp #(
   (* ram_style = "block" *)
   logic [63:0] iram_mem [0:IRAM_WORDS-1];
   for (gi = 0; gi < 2; gi = gi + 1) begin : g_ifetch
-    wire [$clog2(IRAM_WORDS)-1:0] iw = imem_addr[gi][$clog2(IRAM_WORDS)+2:3];
-    assign imem_rdata[gi] = imem_addr[gi][2] ? iram_mem[iw][63:32]
-                                             : iram_mem[iw][31:0];
+    // 32 bits starting at any halfword (RVC); may straddle two 64-bit words.
+    wire [$clog2(IRAM_WORDS)-1:0] iw  = imem_addr[gi][$clog2(IRAM_WORDS)+2:3];
+    wire [$clog2(IRAM_WORDS)-1:0] iw1 = iw + 1'b1;
+    wire [127:0] ipair = {iram_mem[iw1], iram_mem[iw]};
+    assign imem_rdata[gi] = ipair[{imem_addr[gi][2:1], 4'b0000} +: 32];
   end
 
   // -------------------------------------------------------------------------

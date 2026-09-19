@@ -125,3 +125,5 @@ Write-Host ""
 $total = $pass + $fail + $diff
 $color = if ($fail -eq 0 -and $diff -eq 0) { "Green" } else { "Yellow" }
 Write-Host "Co-sim summary: $pass PASS, $diff DIFF, $fail FAIL  (of $total)" -ForegroundColor $color
+if ($fail -gt 0 -or $diff -gt 0 -or $pass -eq 0) { exit 1 }
+exit 0

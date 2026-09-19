@@ -51,3 +51,5 @@ $results | Format-Table -AutoSize
 Write-Host ""
 $color = if ($fail -eq 0) { "Green" } else { "Yellow" }
 Write-Host "Summary: $pass passed, $fail failed, $($pass + $fail) total" -ForegroundColor $color
+if ($fail -gt 0 -or $pass -eq 0) { exit 1 }
+exit 0

@@ -19,4 +19,12 @@ python programs/build_smoke.py
   rtl/soc/trishul_l1dcache.sv rtl/soc/trishul_keccak.sv rtl/soc/trishul_trng.sv \
   rtl/soc/trishul_ntt.sv rtl/soc/trishul_soc.sv rtl/core/trishul_assertions.sv \
   tb/tb_trishul.sv
-"$VVP" sim/tb_trishul +IMEM=programs/build/smoke.hex
+# tb_trishul always ends with $finish (vvp exits 0), so judge the verdict from
+# its output: require the PASS line and no FAIL/assertion ERROR lines.
+out=$("$VVP" sim/tb_trishul +IMEM=programs/build/smoke.hex 2>&1) || true
+echo "$out"
+if echo "$out" | grep -q "\[TB\] PASS" && ! echo "$out" | grep -qE "\[TB\] FAIL|ERROR"; then
+  echo "== smoke: PASS =="
+else
+  echo "== smoke: FAIL (no PASS verdict, or FAIL/ERROR reported) =="; exit 1
+fi

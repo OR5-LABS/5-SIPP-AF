@@ -32,4 +32,5 @@ for d in $DIRS; do
 done
 echo "==== $pass passed, $fail failed of $((pass+fail)) ===="
 if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
+[ "$pass" -gt 0 ] || { echo "no tests found"; exit 1; }
 exit 0

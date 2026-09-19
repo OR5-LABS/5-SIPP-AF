@@ -1,6 +1,7 @@
 // ============================================================================
 // trishul_bram.sv — Dual-port BRAM, 64-bit word addressing.
-//   Port A: instruction fetch read (32-bit instr, combinational).
+//   Port A: instruction fetch read (32 bits at any 16-bit-aligned address,
+//           combinational; may straddle two 64-bit words, for RVC).
 //   Port B: data RW (64-bit word with byte enables, registered).
 // ============================================================================
 
@@ -25,11 +26,16 @@ module trishul_bram #(
   (* ram_style = "block" *)
   logic [63:0] mem [0:DEPTH-1];
 
-  // Port A: combinational instruction read.  Lower 32 bits or upper 32 bits
-  // of the 64-bit word, selected by bit[2] of the address.
-  logic [12:0] a_word_addr;
+  // Port A: combinational instruction read of the 32 bits that start at the
+  // halfword a_addr[15:1].  With the C extension an instruction may start on
+  // any 2-byte boundary, and a 32-bit instruction at byte offset 6 of a word
+  // straddles into the next 64-bit word, so both words are read.
+  logic [12:0]  a_word_addr, a_word_next;
+  logic [127:0] a_pair;
   assign a_word_addr = a_addr[15:3];
-  assign a_rdata = a_addr[2] ? mem[a_word_addr][63:32] : mem[a_word_addr][31:0];
+  assign a_word_next = a_word_addr + 13'd1;
+  assign a_pair      = {mem[a_word_next], mem[a_word_addr]};
+  assign a_rdata     = a_pair[{a_addr[2:1], 4'b0000} +: 32];
 
   logic [12:0] b_word_addr;
   assign b_word_addr = b_addr[15:3];
