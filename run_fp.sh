@@ -31,4 +31,5 @@ for d in $DIRS; do
   done
 done
 echo "==== $pass passed, $fail failed of $((pass+fail)) ===="
-[ -n "$failed" ] && echo "FAILED:$failed"
+if [ -n "$failed" ]; then echo "FAILED:$failed"; exit 1; fi
+exit 0

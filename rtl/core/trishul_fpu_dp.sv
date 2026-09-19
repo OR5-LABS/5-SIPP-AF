@@ -7,7 +7,7 @@
 // real RTL (no reals, no $-system functions) and is verified bit-exact against
 // hand/Python-computed IEEE-754 golden vectors (tb/tb_fpu_dp.sv).
 //
-// Ported from Agni's single-precision astrav_fpu.sv (23-bit mantissa / 8-bit
+// Ported from Agni's single-precision nandaka_fpu.sv (23-bit mantissa / 8-bit
 // exp / bias 127) to binary64 (52-bit mantissa / 11-bit exp / bias 1023).
 // Handles zero / inf / NaN inputs.  Result underflow uses flush-to-zero (FTZ);
 // full subnormal-result generation is a follow-on.  flags = {NV,DZ,OF,UF,NX}.
@@ -177,7 +177,13 @@ module trishul_fpu_dp
       n = prod;
       // hidden-bit product: both operands in [1,2) => product in [1,4)
       // => msb is bit 105 (>=2) or bit 104 (<2).
-      if (n[105]) e = e + 1; else n = n << 1;
+      // A subnormal operand puts the leading one below bit 104: keep shifting,
+      // lowering the exponent by one per extra shift.
+      if (n[105]) e = e + 1;
+      else begin
+        n = n << 1;
+        for (int k = 0; k < 104; k++) if (!n[105]) begin n = n << 1; e = e - 1; end
+      end
       // now n[105] is the integer hidden bit; mantissa in n[104:53],
       // guard = n[52], round = n[51], sticky = |n[50:0].
       g = n[52]; r = n[51]; s = |n[50:0]; lsb = n[53];

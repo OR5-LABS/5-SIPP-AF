@@ -9,7 +9,7 @@ if [[ "${1:-sim}" == "clean" ]]; then rm -rf sim programs/build *.vcd; echo Clea
 mkdir -p sim programs/build
 python programs/build_smoke.py
 "$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_trishul \
-  rtl/core/trishul_pkg.sv rtl/core/trishul_fpu_dp.sv rtl/core/trishul_fpu_dcmp.sv rtl/core/trishul_fpu_cvt.sv rtl/core/trishul_fpu_f2f.sv rtl/core/trishul_fpu_fma.sv rtl/core/trishul_fdivsqrt_dp.sv shared/fpu/rtl/astrav_fpu.sv shared/fpu/rtl/astrav_fdivsqrt.sv rtl/core/trishul_alu.sv \
+  rtl/core/trishul_pkg.sv rtl/core/trishul_fpu_dp.sv rtl/core/trishul_fpu_dcmp.sv rtl/core/trishul_fpu_cvt.sv rtl/core/trishul_fpu_f2f.sv rtl/core/trishul_fpu_fma.sv rtl/core/trishul_fdivsqrt_dp.sv shared/fpu/rtl/nandaka_fpu.sv shared/fpu/rtl/nandaka_fdivsqrt.sv rtl/core/trishul_alu.sv \
   rtl/core/trishul_regfile.sv rtl/core/trishul_fregfile.sv \
   rtl/core/trishul_decode.sv rtl/core/trishul_compress.sv rtl/core/trishul_hazard.sv \
   rtl/core/trishul_pmp.sv rtl/core/trishul_csr.sv rtl/core/trishul_bpred.sv \

@@ -2,7 +2,7 @@
 // trishul_fpu_fma.sv — synthesizable IEEE-754 double-precision fused
 // multiply-add:  rd = ±(a*b) ± c  with a SINGLE rounding of the exact product-
 // sum.  Ported bit-for-bit from Agni's golden single-precision FMA
-// (astrav_fpu, 23-bit) to binary64 (52-bit): significand 24->53, product
+// (nandaka_fpu, 23-bit) to binary64 (52-bit): significand 24->53, product
 // 48->106, alignment window W 56->114.  Round-to-nearest-even + all 5 RISC-V
 // modes; subnormal result flushes to zero (FTZ), matching trishul_fpu_dp.
 // op: 0=FMADD 1=FMSUB 2=FNMADD 3=FNMSUB.  flags = {NV,DZ,OF,UF,NX}.

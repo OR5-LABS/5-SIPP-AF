@@ -42,14 +42,16 @@ Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) o
 | Script | Exit | PASS lines | FAIL lines | Result |
 |---|---|---|---|---|
 | `build.sh` | 0 | 1 | 0 | Pass (baseline) |
-| `run_fp.sh` | 0 | 21 | 3 | Known issue: rv64ud/fdiv and rv64ud/recoding fail (double-precision FPU bug) |
+| `run_fp.sh` | 0 | 23 | 0 | Pass (baseline) |
+| `run_fpu_units.sh` | 0 | 2 | 0 | Pass (baseline) |
 | `run_protokernel.sh` | 0 | 2 | 3 | Pass (baseline) |
 | `run_sbi.sh` | 0 | 2 | 3 | Pass (baseline) |
 | `run_smp.sh` | 0 | 1 | 1 | Pass (baseline) |
 
 ## Known limitations
 
-- Two official double-precision tests fail (`rv64ud/fdiv`, `rv64ud/recoding`).
+- All 23 official `rv64uf`/`rv64ud` tests pass (fixed 20 Sep 2026: FSQRT.D exponent off by one; FMUL with a subnormal operand not normalised).
+- Subnormal *results* are flushed to zero in add, multiply, fused multiply-add and divide/square-root, which is not IEEE-754/RISC-V compliant; subnormal inputs are handled.
 - Has not booted Linux.
 - The "TRNG" is a linear-feedback shift register: a deterministic pseudo-random sequence for simulation. It is **not** a true random number generator and must not be used for key generation.
 - L1 caches and the AXI4-Lite wrapper exist as modules but are not in the default datapath (see `docs/design-notes.md`).
@@ -57,7 +59,7 @@ Recorded in an Ubuntu 24.04 container (Icarus Verilog 12, GCC 13.2 for RISC-V) o
 
 ## Vendored dependencies
 
-- The AstraV FPU (`shared/fpu/rtl/`) is vendored.
+- The Nandaka FPU (`shared/fpu/rtl/`) is vendored.
 - The official riscv-tests `rv64uf`/`rv64ud` sources and test environment are vendored in `third_party/compliance/` under their own license.
 
 ## Design notes

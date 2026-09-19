@@ -1,5 +1,5 @@
 // ============================================================================
-// astrav_fpu.sv — synthesizable IEEE-754 single-precision FPU (the keystone for
+// nandaka_fpu.sv — synthesizable IEEE-754 single-precision FPU (the keystone for
 // RV32F / RV64G). Combinational; pipeline-wrappable. Round-to-nearest-even.
 //
 // Ops (fpu_op_e): FADD FSUB FMUL FMIN FMAX FSGNJ FSGNJN FSGNJX FEQ FLT FLE
@@ -13,7 +13,7 @@
 // cannot regress the existing cores.
 // ============================================================================
 
-package astrav_fpu_pkg;
+package nandaka_fpu_pkg;
   typedef enum logic [4:0] {
     FADD, FSUB, FMUL, FMIN, FMAX, FSGNJ, FSGNJN, FSGNJX,
     FEQ, FLT, FLE, FCLASS, FCVT_WS, FCVT_WUS, FCVT_SW, FCVT_SWU,
@@ -21,11 +21,11 @@ package astrav_fpu_pkg;
   } fpu_op_e;
 endpackage
 
-module astrav_fpu
-  import astrav_fpu_pkg::*;
+module nandaka_fpu
+  import nandaka_fpu_pkg::*;
 #(
   // DIVSQRT=1 keeps the combinational FDIV/FSQRT (for standalone golden test);
-  // cores set 0 and use the iterative astrav_fdivsqrt instead (synthesizable).
+  // cores set 0 and use the iterative nandaka_fdivsqrt instead (synthesizable).
   parameter bit DIVSQRT = 1
 )(
   input  fpu_op_e      op,
@@ -191,7 +191,14 @@ module astrav_fpu
       prod = siga * sigb;                 // 24x24 -> 48
       e = expa + expb - 10'sd127;
       n = prod;
-      if (n[47]) e = e + 1; else n = n << 1;   // hidden bit -> n[47]
+      // Normalise so the leading one sits at n[47]. Two normal operands put it
+      // at bit 47 or 46; a subnormal operand puts it lower, and each extra
+      // shift lowers the exponent by one.
+      if (n[47]) e = e + 1;
+      else begin
+        n = n << 1;
+        for (int k = 0; k < 46; k++) if (!n[47]) begin n = n << 1; e = e - 1; end
+      end
       g = n[23]; r = n[22]; s = |n[21:0]; lsb = n[24];
       ru = rnd_up(rm, sgn, g, r | s, lsb);
       rnd = {1'b0, n[47:24]} + (ru ? 25'd1 : 25'd0);

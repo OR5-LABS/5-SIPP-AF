@@ -1,7 +1,7 @@
 // ============================================================================
 // trishul_fdivsqrt_dp.sv — ITERATIVE (multi-cycle) double-precision FDIV.D /
 // FSQRT.D.  Digit-serial, start/busy/done handshake, so it synthesizes cleanly.
-// Ported from Agni's golden single-precision astrav_fdivsqrt (23-bit) to
+// Ported from Agni's golden single-precision nandaka_fdivsqrt (23-bit) to
 // binary64 (52-bit): significand 24->53, quotient window 28->57, divide ~109
 // cycles, sqrt ~56 iterations.  Round-to-nearest-even + all 5 RISC-V modes;
 // subnormal result -> flush-to-zero (FTZ).  flags = {NV,DZ,OF,UF,NX}.
@@ -129,8 +129,10 @@ module trishul_fdivsqrt_dp (
           e0=0;e=0;eu=0;er=0;sig53=0;sig_r=0;qs=0;qs_r=0;g=0;r=0;s=0;ru=0;
           if (spec) begin y<=spec_y; flags<=spec_fl; end
           else if (rsqrt) begin
-            if (root[55]) begin qs=root[55:3]; g=root[2]; r=root[1]; s=root[0]|(srem!=0); eu=phalf+14'sd27; end
-            else          begin qs=root[54:2]; g=root[1]; r=root[0]; s=(srem!=0);          eu=phalf+14'sd26; end
+            // a = X0*2^p (p even), root = isqrt(X0*2^58) = sqrt(X0)*2^29 with its
+            // leading one at bit 55, so sqrt(a) = 1.f * 2^(p/2 + 26).
+            if (root[55]) begin qs=root[55:3]; g=root[2]; r=root[1]; s=root[0]|(srem!=0); eu=phalf+14'sd26; end
+            else          begin qs=root[54:2]; g=root[1]; r=root[0]; s=(srem!=0);          eu=phalf+14'sd25; end
             ru=rnd_up(rrm,1'b0,g,r|s,qs[0]); qs_r={1'b0,qs}+(ru?54'd1:54'd0);
             if (qs_r[53]) begin eu=eu+14'sd1; qs_r=qs_r>>1; end
             er=eu+14'sd1023;

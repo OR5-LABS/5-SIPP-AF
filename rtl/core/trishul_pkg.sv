@@ -86,7 +86,7 @@ package trishul_pkg;
     FPU_FDIV_S, FPU_FSQRT_S, FPU_FDIV_D, FPU_FSQRT_D       // iterative div/sqrt
   } fpu_op_t;
 
-  // Single-precision 'F' ops route through astrav_fpu; fp_sp_op holds that
+  // Single-precision 'F' ops route through nandaka_fpu; fp_sp_op holds that
   // unit's fpu_op_e encoding (FADD=0 FSUB=1 FMUL=2 FMIN=3 FMAX=4 FSGNJ=5
   // FSGNJN=6 FSGNJX=7 FEQ=8 FLT=9 FLE=10 FCLASS=11 FCVT_WS=12 FCVT_WUS=13
   // FCVT_SW=14 FCVT_SWU=15 FDIV=16 FSQRT=17 FMADD=18 ...).
@@ -141,7 +141,7 @@ package trishul_pkg;
     fpu_op_t     fpu_op;         // FP execute selector (arith / moves / none)
     // ---- 'F' (single-precision) extension control ----
     logic        fp_is_sp;       // op computes via the single-precision FPU
-    logic [4:0]  fp_sp_op;       // astrav_fpu fpu_op_e selector (see SP_* above)
+    logic [4:0]  fp_sp_op;       // nandaka_fpu fpu_op_e selector (see SP_* above)
     logic        fp_sp_load;     // FLW: NaN-box the 32-bit load into the F reg
   } ctrl_t;
 
