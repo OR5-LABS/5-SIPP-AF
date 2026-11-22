@@ -209,7 +209,7 @@ static void trap_init(void) {
 void kmain(void) {
   puts_("\n");
   puts_("========================================\n");
-  puts_(" AstraV 5-SIPP-AF RV64 : C-runtime supervisor\n");
+  puts_(" OR5 5-SIPP-AF RV64 : C-runtime supervisor\n");
   puts_(" (freestanding C kernel, S-mode, Sv39)\n");
   puts_("========================================\n");
 

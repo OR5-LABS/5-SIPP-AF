@@ -53,7 +53,7 @@ The UART transcript (captured by tb/tb_protokernel.sv) for the happy path is:
     [S0]ok\n            firmware handed off to S-mode
     [S1]mmu on\n        early stage built tables + enabled paging
     [S2]virt\n          now executing from the HIGH virtual address
-    AstraV/proto-kernel boot\n     the boot banner (start_kernel)
+    OR5/proto-kernel boot\n     the boot banner (start_kernel)
     tick\n              one scheduler timer tick fired
     [halt]\n            clean SBI shutdown
 
@@ -120,7 +120,7 @@ TIMER_TARGET = 500
 S0_OK   = b"[S0]ok\n"
 S1_MMU  = b"[S1]mmu on\n"
 S2_VIRT = b"[S2]virt\n"
-BANNER  = b"AstraV/proto-kernel boot\n"
+BANNER  = b"OR5/proto-kernel boot\n"
 TICK    = b"tick\n"
 HALT    = b"[halt]\n"
 

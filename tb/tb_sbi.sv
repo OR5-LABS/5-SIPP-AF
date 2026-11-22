@@ -1,5 +1,5 @@
 // ============================================================================
-// tb_sbi.sv — Testbench for the AstraV SBI runtime + S-mode mini-OS demo.
+// tb_sbi.sv — Testbench for the OR5 SBI runtime + S-mode mini-OS demo.
 //
 // Drives five_sipp_af_soc with programs/build/sbi_os.hex (or sbi_os_neg.hex).
 // Captures every byte the firmware writes to the UART TX register and asserts
@@ -66,11 +66,11 @@ module tb_sbi;
 
   // ---- Expected transcript ----
   // Full expected UART byte stream for the happy path:
-  //   "AstraV S-mode OS up\n" then "tick\n"
+  //   "OR5 S-mode OS up\n" then "tick\n"
   localparam int EXP_LEN = 25;    // 20 + 5
   byte exp_bytes [0:EXP_LEN-1];
   initial begin
-    // "AstraV S-mode OS up\n"
+    // "OR5 S-mode OS up\n"
     exp_bytes[ 0]="A"; exp_bytes[ 1]="s"; exp_bytes[ 2]="t"; exp_bytes[ 3]="r";
     exp_bytes[ 4]="a"; exp_bytes[ 5]="V"; exp_bytes[ 6]=" "; exp_bytes[ 7]="S";
     exp_bytes[ 8]="-"; exp_bytes[ 9]="m"; exp_bytes[10]="o"; exp_bytes[11]="d";

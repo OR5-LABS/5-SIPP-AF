@@ -1,4 +1,4 @@
-/* AstraV compliance link script — all sections contiguous at 0x8000_0000 into
+/* OR5 compliance link script — all sections contiguous at 0x8000_0000 into
    one unified RAM (instructions + data together, as riscv-tests expect). */
 OUTPUT_ARCH(riscv)
 ENTRY(_start)

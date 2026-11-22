@@ -1,6 +1,6 @@
-// Minimal AstraV bare-metal (machine-mode) environment for the official
+// Minimal OR5 bare-metal (machine-mode) environment for the official
 // riscv-tests ISA suite. PASS writes 1 to tohost (0x2000_0000); FAIL writes
-// (TESTNUM<<1)|1; any unexpected trap writes 0x1337. The AstraV testbench
+// (TESTNUM<<1)|1; any unexpected trap writes 0x1337. The OR5 testbench
 // watches tohost. Everything links contiguously at 0x8000_0000 into one
 // unified read/write RAM (see link.ld + compliance_soc.sv).
 #ifndef _ENV_ASTRAV_TEST_H

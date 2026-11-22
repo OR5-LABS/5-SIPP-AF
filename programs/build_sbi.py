@@ -1,4 +1,4 @@
-"""Build the AstraV SBI runtime + S-mode mini-OS demo for 5-SIPP-AF (RV64).
+"""Build the OR5 SBI runtime + S-mode mini-OS demo for 5-SIPP-AF (RV64).
 
 This is a stand-alone bring-up program (NOT part of the riscv-tests-style
 self-checking suite; it is driven by tb/tb_sbi.sv, which captures the UART
@@ -45,7 +45,7 @@ Memory / privilege layout
   DRAM 0x8000_2000..    Sv39 page tables (root/L1/L0), identity + code maps.
 
 The S-mode OS:
-  1. prints the banner  "AstraV S-mode OS up\n"   via SBI console_putchar
+  1. prints the banner  "OR5 S-mode OS up\n"   via SBI console_putchar
   2. arms a supervisor timer (Sstc stimecmp) a short interval ahead and calls
      SBI set_timer, then enables sie.STIE + sstatus.SIE and spins
   3. takes the S-timer interrupt (scause = 5, delegated via mideleg[5]) in its
@@ -210,7 +210,7 @@ FW_ENTRY  = 0x0000       # M-mode firmware boot
 SBI_VEC   = 0x0800       # M-mode SBI trap handler (mtvec)
 OS_ENTRY  = 0x1000       # S-mode OS entry
 
-BANNER = b"AstraV S-mode OS up\n"
+BANNER = b"OR5 S-mode OS up\n"
 TICK   = b"tick\n"
 
 # Timer: mtime counts from 0 at ~1/cycle.  Fire the S-timer soon.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# run_protokernel.sh — Build & run the AstraV multi-stage PROTO-KERNEL boot.
+# run_protokernel.sh — Build & run the OR5 multi-stage PROTO-KERNEL boot.
 # ============================================================================
 set -uo pipefail
 cd "$(dirname "$0")"

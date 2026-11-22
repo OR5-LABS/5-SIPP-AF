@@ -1,5 +1,5 @@
 // ============================================================================
-// tb_protokernel.sv — Testbench for the AstraV multi-stage proto-kernel boot.
+// tb_protokernel.sv — Testbench for the OR5 multi-stage proto-kernel boot.
 //
 // Drives five_sipp_af_soc with programs/build/protokernel.hex (or _neg.hex).  The
 // proto-kernel walks the SAME early-boot stages as Linux/RISC-V head.S:
@@ -83,7 +83,7 @@ module tb_protokernel;
     exp_bytes[18]="["; exp_bytes[19]="S"; exp_bytes[20]="2"; exp_bytes[21]="]";
     exp_bytes[22]="v"; exp_bytes[23]="i"; exp_bytes[24]="r"; exp_bytes[25]="t";
     exp_bytes[26]=8'h0A;
-    // AstraV/proto-kernel boot\n
+    // OR5/proto-kernel boot\n
     exp_bytes[27]="A"; exp_bytes[28]="s"; exp_bytes[29]="t"; exp_bytes[30]="r";
     exp_bytes[31]="a"; exp_bytes[32]="V"; exp_bytes[33]="/"; exp_bytes[34]="p";
     exp_bytes[35]="r"; exp_bytes[36]="o"; exp_bytes[37]="t"; exp_bytes[38]="o";
