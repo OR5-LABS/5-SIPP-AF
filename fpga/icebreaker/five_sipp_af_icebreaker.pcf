@@ -1,6 +1,6 @@
 # ============================================================================
 # five_sipp_af_icebreaker.pcf — iCEBreaker (iCE40-UP5K-SG48) constraints.
-# Same physical pin map as the Vajra build.
+# Same physical pin map as the Five-SIPP-ES build.
 # ============================================================================
 
 set_io CLK12      35

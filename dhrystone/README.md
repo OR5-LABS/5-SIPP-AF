@@ -1,6 +1,6 @@
-# Dhrystone on Brahmastra
+# Dhrystone on Three-SIPP-ES
 
-This directory contains a bare-metal **Dhrystone 2.1** port for the **Brahmastra RV32IM** processor.
+This directory contains a bare-metal **Dhrystone 2.1** port for the **Three-SIPP-ES RV32IM** processor.
 
 ## Toolchain & Environment
 
@@ -17,7 +17,7 @@ The benchmark is compiled for a 32-bit RISC-V target with the `IM` extensions (I
 
 ## Performance Results
 
-Brahmastra achieves a score of **1.51 DMIPS/MHz** in simulation.
+Three-SIPP-ES achieves a score of **1.51 DMIPS/MHz** in simulation.
 
 ### Simulation
 - **Environment**: Verilator testbench (`tb_brahmastra`)

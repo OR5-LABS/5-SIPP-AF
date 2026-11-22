@@ -1,4 +1,4 @@
-# rvc_fp.S -- Trishul directed test (not part of riscv-tests) for the
+# rvc_fp.S -- Five-SIPP-AF directed test (not part of riscv-tests) for the
 # compressed double-precision loads/stores C.FLD, C.FSD, C.FLDSP and C.FSDSP.
 # The official rv64uc test has no FP cases and the rv64ud sources assembled for
 # RV64GC only produce C.FLD, so C.FSD/C.FLDSP/C.FSDSP are covered here.

@@ -1,4 +1,4 @@
-# div_special.S -- Trishul directed test (not part of riscv-tests) for the
+# div_special.S -- Five-SIPP-AF directed test (not part of riscv-tests) for the
 # iterative divider's special cases (divide by zero / signed overflow):
 #   * a divide issued immediately after a special-case divide must get its own
 #     result (the special-case path used to emit a second, stale `done` pulse);

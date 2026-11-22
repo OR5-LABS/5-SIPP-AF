@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 echo "Building CoreMark for simulation (10 iterations)..."
 ./src/build_coremark.sh 10
-echo "Running CoreMark on Brahmastra simulation..."
+echo "Running CoreMark on Three-SIPP-ES simulation..."
 # The testbench ends with $finish either way: fail unless it reported PASS,
 # CoreMark validated its results, and no failure was reported.
 LOG=src/coremark_sim.log

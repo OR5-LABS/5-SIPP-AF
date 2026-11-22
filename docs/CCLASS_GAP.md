@@ -139,7 +139,7 @@ functional C-class parity.  Silicon adds 6-12 more months (see TAPEOUT_GAP).
 ## Source size
 
 ```
-$ wc -l trishul/rtl/**/*.sv trishul/tb/*.sv
+$ wc -l five_sipp_af/rtl/**/*.sv five_sipp_af/tb/*.sv
 ~3 950 total
 ```
 
