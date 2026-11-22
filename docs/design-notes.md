@@ -1,4 +1,4 @@
-# Trishul — Quantum-Safe, AI-Native RV64 SoC
+# 5-SIPP-AF — Quantum-Safe, AI-Native RV64 SoC
 
 A SystemVerilog implementation aimed at filling the role of **SHAKTI C-class**
 (the IIT Madras RV64GCSUN core) with native PQC and AI extensions. Built
@@ -9,7 +9,7 @@ Total: **~3,900 lines** of SystemVerilog across 24 modules.
 
 ## Feature matrix (vs SHAKTI C-class, vs Vajra)
 
-| | **SHAKTI C-class** | **Vajra** | **Trishul** |
+| | **SHAKTI C-class** | **Vajra** | **5-SIPP-AF** |
 |---|---|---|---|
 | ISA | RV64GCSUN | RV32IMAC + DOT8 | **RV64IMAC + partial A + DOT8** |
 | Privilege | M+S+U+N | M+S+U | **M+S+U** ✅ |
@@ -79,13 +79,13 @@ Summary: 35 passed, 0 failed, 35 total
   UART. Drives `serial_tx`, samples `serial_rx`, exposes runtime
   `baud_div` register, signals TX/RX interrupts to PLIC, keeps the
   `$write` sim hook.
-- **Parameterized SoC**: `trishul_soc` accepts `CLK_HZ`, `UART_BAUD`,
+- **Parameterized SoC**: `five_sipp_af_soc` accepts `CLK_HZ`, `UART_BAUD`,
   `IRAM_WORDS`, `DRAM_WORDS` so FPGA tops can right-size.
 - **Two real RTL bugs fixed** uncovered by the new corner-case tests:
-  1. `trishul_div.sv` shortcut used a stale registered `want_rem`
+  1. `five_sipp_af_div.sv` shortcut used a stale registered `want_rem`
      (set by the *previous* div op).  Now uses combinational
      `op_is_rem(op)`.
-  2. `trishul_decode.sv` AMO ops fed rs2 into the ALU's b input,
+  2. `five_sipp_af_decode.sv` AMO ops fed rs2 into the ALU's b input,
      corrupting the atomic address.  Now sets `use_imm=1` so the ALU
      computes `rs1 + 0 = rs1` for AMO address calc.
 - **5 new corner-case tests** in `build_suite.py`: `trap_illegal`,
@@ -116,10 +116,10 @@ For comparison against every major open RISC-V core, see
 
 | Module | Status | What integration needs |
 |---|---|---|
-| `trishul_l1icache.sv` | standalone direct-mapped | wire when ifetch backing has non-zero latency (DRAM, AXI) |
-| `trishul_l1dcache.sv` | standalone WT direct-mapped | wire with proper cacheable-region check + bus arbitration |
-| `trishul_fpu.sv` | functional `$real` model | replace with pure-RTL IEEE-754 (no `$bitstoshortreal`), add f-regfile + decode |
-| `trishul_axi4lite.sv` | AXI4-Lite master FSM | swap SoC's flat read mux for AXI fabric in synthesis builds |
+| `five_sipp_af_l1icache.sv` | standalone direct-mapped | wire when ifetch backing has non-zero latency (DRAM, AXI) |
+| `five_sipp_af_l1dcache.sv` | standalone WT direct-mapped | wire with proper cacheable-region check + bus arbitration |
+| `five_sipp_af_fpu.sv` | functional `$real` model | replace with pure-RTL IEEE-754 (no `$bitstoshortreal`), add f-regfile + decode |
+| `five_sipp_af_axi4lite.sv` | AXI4-Lite master FSM | swap SoC's flat read mux for AXI fabric in synthesis builds |
 
 Why not wired? The L1 caches against an async-read BRAM are functionally
 identical to direct BRAM access — wiring them adds no perf benefit and
@@ -130,11 +130,11 @@ backing memory is DRAM (registered read) or behind AXI.
 
 | Honest claim | Reality |
 |---|---|
-| "Drop-in replacement for C-class" | **No** — C-class has been taped out 3+ times and runs Linux. Trishul runs 35/35 unit tests. |
-| "ISA-comparable" | RV64IMAC vs RV64GCSUN. Trishul is missing **F, D, full RVC straddling, N**. C extension decoder is wired; IF stage handles RVC at 4-byte slots but not cross-word. |
+| "Drop-in replacement for C-class" | **No** — C-class has been taped out 3+ times and runs Linux. 5-SIPP-AF runs 35/35 unit tests. |
+| "ISA-comparable" | RV64IMAC vs RV64GCSUN. 5-SIPP-AF is missing **F, D, full RVC straddling, N**. C extension decoder is wired; IF stage handles RVC at 4-byte slots but not cross-word. |
 | "Architectural-feature-shaped" | **Yes** — predictor + caches + MMU + FPU + AXI + iterative-div modules all present; predictor, MMU, divider, UART, parameterized SoC, SVA, FPGA wrappers wired & exercised. |
-| "Includes things C-class doesn't" | **Yes** — Keccak, TRNG, Kyber NTT, DOT8, SVA-style assertions are in Trishul and not in C-class. |
-| "Smaller and easier to follow" | **Yes** — 3.9k SV lines (Trishul) vs 48k BSV lines (C-class). |
+| "Includes things C-class doesn't" | **Yes** — Keccak, TRNG, Kyber NTT, DOT8, SVA-style assertions are in 5-SIPP-AF and not in C-class. |
+| "Smaller and easier to follow" | **Yes** — 3.9k SV lines (5-SIPP-AF) vs 48k BSV lines (C-class). |
 | "FPGA-ready" | **Partial** — top wrappers + constraints for 3 popular boards present; not yet validated on physical silicon. |
 
 ## Memory map

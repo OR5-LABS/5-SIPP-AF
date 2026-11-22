@@ -1,7 +1,7 @@
 /* ============================================================================
- * link.ld — Trishul C-runtime supervisor link map.
+ * link.ld — 5-SIPP-AF C-runtime supervisor link map.
  *
- * Trishul's TB loads a single image into IRAM (0x0..0xFFFF, 64 KB) via +IMEM;
+ * 5-SIPP-AF's TB loads a single image into IRAM (0x0..0xFFFF, 64 KB) via +IMEM;
  * DRAM (0x80000000..) starts UNINITIALISED, and — critically — code at 0x0 and
  * DRAM at 0x80000000 are 2 GB apart, at the edge of what -mcmodel=medany's
  * PC-relative addressing (+/-2 GB) can reach.  A global in DRAM referenced from

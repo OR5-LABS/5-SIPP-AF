@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # run_isa.sh -- build & run the OFFICIAL riscv-tests integer/privileged suites
-# on Trishul: rv64ui rv64um rv64ua rv64uc rv64mi rv64si (rv64uf/rv64ud run in
+# on 5-SIPP-AF: rv64ui rv64um rv64ua rv64uc rv64mi rv64si (rv64uf/rv64ud run in
 # run_fp.sh), plus "rv64ud-rvc": the rv64ud sources assembled for RV64GC so
 # the assembler emits compressed FP loads/stores (C.FLD/C.FSD/...), which the
-# plain rv64uc test does not cover, and "local": Trishul directed tests in
+# plain rv64uc test does not cover, and "local": 5-SIPP-AF directed tests in
 # tests/isa for behavior the official sources do not reach (C.FSD/C.FLDSP/
 # C.FSDSP, divider special-case back-to-back, sstatus.SUM).
 # Tests are built against the riscv-tests
-# "p" environment adapted to the Trishul SoC (third_party/compliance/env_p:
+# "p" environment adapted to the 5-SIPP-AF SoC (third_party/compliance/env_p:
 # image linked at 0x0 in IRAM, result written to the tohost register at
-# 0x2000_0000) and run on the unmodified tb/tb_trishul.sv + trishul_soc.
+# 0x2000_0000) and run on the unmodified tb/tb_five_sipp_af.sv + five_sipp_af_soc.
 # PASS = tohost write of 1 with no testbench FAIL/assertion ERROR line.
 #
 # Tests that cannot run on this core/harness are listed in SKIP below with the
@@ -19,8 +19,17 @@
 # Exits non-zero if any test fails to build or does not PASS.
 set -uo pipefail
 cd "$(dirname "$0")"
-TC="${RISCV_TC:-$(dirname "$(command -v riscv-none-elf-gcc || echo /opt/riscv/bin/riscv-none-elf-gcc)")}"
-GCC="$TC/riscv-none-elf-gcc"; OBJCOPY="$TC/riscv-none-elf-objcopy"
+if [ -z "${GCC:-}" ]; then
+  for tuple in riscv64-unknown-elf riscv-none-elf riscv64-elf riscv-elf; do
+    if command -v "${tuple}-gcc" &>/dev/null; then
+      GCC="${tuple}-gcc"
+      OBJCOPY="${tuple}-objcopy"
+      break
+    fi
+  done
+fi
+GCC="${GCC:-riscv-none-elf-gcc}"
+OBJCOPY="${OBJCOPY:-riscv-none-elf-objcopy}"
 VVP="${VVP:-vvp}"
 CMP=third_party/compliance; ENV=$CMP/env_p
 SUITES="${*:-rv64ui rv64um rv64ua rv64uc rv64mi rv64si rv64ud-rvc local}"
@@ -29,12 +38,12 @@ mkdir -p $OUT sim
 
 # suite/test -> reason it cannot run here (reported as SKIP).
 declare -A SKIP=(
-  [rv64si/dirty]="needs mstatus.MPRV (not implemented, read-only 0) and the test image at DRAM_BASE 0x80000000; Trishul executes from IRAM at 0x0"
+  [rv64si/dirty]="needs mstatus.MPRV (not implemented, read-only 0) and the test image at DRAM_BASE 0x80000000; 5-SIPP-AF executes from IRAM at 0x0"
   [rv64si/icache-alias]="needs the test image at DRAM_BASE 0x80000000: it remaps virtual pages 0x0/0x1000, which overlap this image linked at 0x0"
-  [rv64ui/ma_data]="needs misaligned load/store in hardware or a trap-and-emulate handler; Trishul raises address-misaligned exceptions instead, as rv64mi ma_addr and *-misaligned check"
+  [rv64ui/ma_data]="needs misaligned load/store in hardware or a trap-and-emulate handler; 5-SIPP-AF raises address-misaligned exceptions instead, as rv64mi ma_addr and *-misaligned check"
 )
 
-echo "== Compiling tb_trishul (build.sh) =="
+echo "== Compiling tb_five_sipp_af (build.sh) =="
 bash build.sh > $OUT/build.log 2>&1 || { echo "build.sh failed (see $OUT/build.log)"; exit 1; }
 
 pass=0; fail=0; skip=0; failed=""
@@ -59,7 +68,7 @@ for d in $SUITES; do
     fi
     $OBJCOPY -O binary $OUT/$d-$t.elf $OUT/$d-$t.bin
     python3 tools/bin2hex64.py $OUT/$d-$t.bin $OUT/$d-$t.hex >/dev/null
-    res=$($VVP sim/tb_trishul +IMEM=$OUT/$d-$t.hex 2>&1); vrc=$?
+    res=$(./sim/tb_five_sipp_af +IMEM=$OUT/$d-$t.hex 2>&1); vrc=$?
     echo "$res" > $OUT/$d-$t.sim.log
     if echo "$res" | grep -q "\[TB\] PASS" && ! echo "$res" | grep -qE "\[TB\] FAIL|ERROR"; then
       printf "  %-24s PASS\n" "$d/$t"; pass=$((pass+1))
@@ -87,7 +96,7 @@ if ! cmp -s $OUT/neg_add.S $CMP/riscv-tests/isa/rv64ui/add.S &&
      -T $ENV/link.ld $OUT/neg_add.S -o $OUT/neg_add.elf 2>$OUT/neg_add.cc.log; then
   $OBJCOPY -O binary $OUT/neg_add.elf $OUT/neg_add.bin
   python3 tools/bin2hex64.py $OUT/neg_add.bin $OUT/neg_add.hex >/dev/null
-  $VVP sim/tb_trishul +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
+  ./sim/tb_five_sipp_af +IMEM=$OUT/neg_add.hex > $OUT/neg_add.sim.log 2>&1
   grep -q "tohost write: 0x0000000000000005 " $OUT/neg_add.sim.log && neg_ok=1
 fi
 if [ $neg_ok = 1 ]; then

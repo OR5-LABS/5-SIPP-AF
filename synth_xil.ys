@@ -1,4 +1,4 @@
 plugin -i slang
-read_slang --top trishul_soc rtl/core/trishul_pkg.sv rtl/core/trishul_alu.sv rtl/core/trishul_regfile.sv rtl/core/trishul_decode.sv rtl/core/trishul_compress.sv rtl/core/trishul_hazard.sv rtl/core/trishul_pmp.sv rtl/core/trishul_csr.sv rtl/core/trishul_bpred.sv rtl/core/trishul_div.sv rtl/core/trishul_mmu.sv rtl/core/trishul_core.sv rtl/soc/trishul_bram.sv rtl/soc/trishul_uart.sv rtl/soc/trishul_clint.sv rtl/soc/trishul_plic.sv rtl/soc/trishul_keccak.sv rtl/soc/trishul_trng.sv rtl/soc/trishul_ntt.sv rtl/soc/trishul_soc.sv
-synth_xilinx -family xc7 -top trishul_soc -flatten
+read_slang --top five_sipp_af_soc rtl/core/five_sipp_af_pkg.sv rtl/core/five_sipp_af_alu.sv rtl/core/five_sipp_af_regfile.sv rtl/core/five_sipp_af_decode.sv rtl/core/five_sipp_af_compress.sv rtl/core/five_sipp_af_hazard.sv rtl/core/five_sipp_af_pmp.sv rtl/core/five_sipp_af_csr.sv rtl/core/five_sipp_af_bpred.sv rtl/core/five_sipp_af_div.sv rtl/core/five_sipp_af_mmu.sv rtl/core/five_sipp_af_core.sv rtl/soc/five_sipp_af_bram.sv rtl/soc/five_sipp_af_uart.sv rtl/soc/five_sipp_af_clint.sv rtl/soc/five_sipp_af_plic.sv rtl/soc/five_sipp_af_keccak.sv rtl/soc/five_sipp_af_trng.sv rtl/soc/five_sipp_af_ntt.sv rtl/soc/five_sipp_af_soc.sv
+synth_xilinx -family xc7 -top five_sipp_af_soc -flatten
 stat -tech xilinx

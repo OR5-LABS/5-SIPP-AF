@@ -1,4 +1,4 @@
-"""Build the AstraV SBI runtime + S-mode mini-OS demo for Trishul (RV64).
+"""Build the AstraV SBI runtime + S-mode mini-OS demo for 5-SIPP-AF (RV64).
 
 This is a stand-alone bring-up program (NOT part of the riscv-tests-style
 self-checking suite; it is driven by tb/tb_sbi.sv, which captures the UART

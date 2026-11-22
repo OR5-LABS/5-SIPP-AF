@@ -1,27 +1,61 @@
 #!/usr/bin/env bash
-# Build & run Trishul (RV64GC) under Icarus Verilog. Usage: ./build.sh [sim|clean]
-# Note: trishul_fpu.sv is excluded (iverilog 12 lacks $bitstoshortreal); RV64G
-# is exercised as RV64IMAC in simulation.
+# Build & run 5-SIPP-AF (RV64GC) under Verilator. Usage: ./build.sh [sim|clean]
 set -euo pipefail
 cd "$(dirname "$0")"
-IVL="${IVERILOG:-iverilog}"; VVP="${VVP:-vvp}"
-if [[ "${1:-sim}" == "clean" ]]; then rm -rf sim programs/build *.vcd; echo Cleaned; exit 0; fi
+
+PYTHON="${PYTHON:-python3}"
+
+if [[ "${1:-sim}" == "clean" ]]; then
+  rm -rf sim programs/build *.vcd build/
+  echo Cleaned
+  exit 0
+fi
+
 mkdir -p sim programs/build
-python programs/build_smoke.py
-"$IVL" -g2012 -I rtl/core -I rtl/soc -o sim/tb_trishul \
-  rtl/core/trishul_pkg.sv rtl/core/trishul_fpu_dp.sv rtl/core/trishul_fpu_dcmp.sv rtl/core/trishul_fpu_cvt.sv rtl/core/trishul_fpu_f2f.sv rtl/core/trishul_fpu_fma.sv rtl/core/trishul_fdivsqrt_dp.sv shared/fpu/rtl/nandaka_fpu.sv shared/fpu/rtl/nandaka_fdivsqrt.sv rtl/core/trishul_alu.sv \
-  rtl/core/trishul_regfile.sv rtl/core/trishul_fregfile.sv \
-  rtl/core/trishul_decode.sv rtl/core/trishul_compress.sv rtl/core/trishul_hazard.sv \
-  rtl/core/trishul_pmp.sv rtl/core/trishul_csr.sv rtl/core/trishul_bpred.sv \
-  rtl/core/trishul_div.sv rtl/core/trishul_mmu.sv rtl/core/trishul_core.sv \
-  rtl/soc/trishul_bram.sv rtl/soc/trishul_uart.sv rtl/soc/trishul_clint.sv \
-  rtl/soc/trishul_plic.sv rtl/soc/trishul_axi4lite.sv rtl/soc/trishul_l1icache.sv \
-  rtl/soc/trishul_l1dcache.sv rtl/soc/trishul_keccak.sv rtl/soc/trishul_trng.sv \
-  rtl/soc/trishul_ntt.sv rtl/soc/trishul_soc.sv rtl/core/trishul_assertions.sv \
-  tb/tb_trishul.sv
-# tb_trishul always ends with $finish (vvp exits 0), so judge the verdict from
-# its output: require the PASS line and no FAIL/assertion ERROR lines.
-out=$("$VVP" sim/tb_trishul +IMEM=programs/build/smoke.hex 2>&1) || true
+"$PYTHON" programs/build_smoke.py
+
+if [ ! -f sim/tb_five_sipp_af ] || [ -n "$(find rtl/ tb/ shared/ -newer sim/tb_five_sipp_af 2>/dev/null)" ]; then
+  verilator --binary -j 0 \
+    -Wno-fatal -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-UNOPTFLAT -Wno-LATCH -Wno-TIMESCALEMOD -Wno-MULTIDRIVEN \
+    -Irtl/core -Irtl/soc -Ishared/fpu/rtl \
+    rtl/core/five_sipp_af_pkg.sv \
+    rtl/core/five_sipp_af_fpu_dp.sv \
+    rtl/core/five_sipp_af_fpu_dcmp.sv \
+    rtl/core/five_sipp_af_fpu_cvt.sv \
+    rtl/core/five_sipp_af_fpu_f2f.sv \
+    rtl/core/five_sipp_af_fpu_fma.sv \
+    rtl/core/five_sipp_af_fdivsqrt_dp.sv \
+    shared/fpu/rtl/nandaka_fpu.sv \
+    shared/fpu/rtl/nandaka_fdivsqrt.sv \
+    rtl/core/five_sipp_af_alu.sv \
+    rtl/core/five_sipp_af_regfile.sv \
+    rtl/core/five_sipp_af_fregfile.sv \
+    rtl/core/five_sipp_af_decode.sv \
+    rtl/core/five_sipp_af_compress.sv \
+    rtl/core/five_sipp_af_hazard.sv \
+    rtl/core/five_sipp_af_pmp.sv \
+    rtl/core/five_sipp_af_csr.sv \
+    rtl/core/five_sipp_af_bpred.sv \
+    rtl/core/five_sipp_af_div.sv \
+    rtl/core/five_sipp_af_mmu.sv \
+    rtl/core/five_sipp_af_core.sv \
+    rtl/soc/five_sipp_af_bram.sv \
+    rtl/soc/five_sipp_af_uart.sv \
+    rtl/soc/five_sipp_af_clint.sv \
+    rtl/soc/five_sipp_af_plic.sv \
+    rtl/soc/five_sipp_af_keccak.sv \
+    rtl/soc/five_sipp_af_trng.sv \
+    rtl/soc/five_sipp_af_ntt.sv \
+    rtl/soc/five_sipp_af_soc.sv \
+    rtl/core/five_sipp_af_assertions.sv \
+    tb/tb_five_sipp_af.sv \
+    --top-module tb_five_sipp_af \
+    --prefix Vtb_five_sipp_af \
+    -Mdir sim \
+    -o tb_five_sipp_af
+fi
+
+out=$(./sim/tb_five_sipp_af +IMEM=programs/build/smoke.hex 2>&1) || true
 echo "$out"
 if echo "$out" | grep -q "\[TB\] PASS" && ! echo "$out" | grep -qE "\[TB\] FAIL|ERROR"; then
   echo "== smoke: PASS =="

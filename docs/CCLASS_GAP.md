@@ -1,7 +1,7 @@
-# Trishul vs SHAKTI C-class — current gap
+# 5-SIPP-AF vs SHAKTI C-class — current gap
 
 Updated after the v3 round of changes.  This document tracks, feature by
-feature, how close Trishul is to SHAKTI's C-class core, what was added in
+feature, how close 5-SIPP-AF is to SHAKTI's C-class core, what was added in
 this push, and what would still be needed to claim functional parity.
 
 ## Test scoreboard
@@ -38,13 +38,13 @@ Summary: 35 passed, 0 failed, 35 total
 
 | Change | Where | Effect |
 |---|---|---|
-| Branch predictor wired speculatively | `trishul_core.sv` IF + EX | PC follows predictor; mispredict flushes |
-| Iterative restoring divider in EX | `trishul_div.sv` + core | DIV/REM are now multi-cycle (32/64) |
-| Sv39 MMU plumbed at MEM stage | `trishul_core.sv` MEM | bare-mode pass-through; satp/MXR/SUM CSR fields exposed |
-| MMU walker arbitrated with data bus | `trishul_core.sv` | `walker_re` muxes onto dmem_*; `walker_cycle` captures the response |
-| Super-page composition in MMU | `trishul_mmu.sv` | `compose_paddr` correctly mixes PPN+vaddr for L0/L1/L2 leaves |
-| PMP checks post-translation paddr | `trishul_core.sv` | spec-compliant: `mmu_resp_paddr` not vaddr |
-| satp CSR registered + readable | `trishul_csr.sv` | new field `satp_r`; output `satp_out` |
+| Branch predictor wired speculatively | `five_sipp_af_core.sv` IF + EX | PC follows predictor; mispredict flushes |
+| Iterative restoring divider in EX | `five_sipp_af_div.sv` + core | DIV/REM are now multi-cycle (32/64) |
+| Sv39 MMU plumbed at MEM stage | `five_sipp_af_core.sv` MEM | bare-mode pass-through; satp/MXR/SUM CSR fields exposed |
+| MMU walker arbitrated with data bus | `five_sipp_af_core.sv` | `walker_re` muxes onto dmem_*; `walker_cycle` captures the response |
+| Super-page composition in MMU | `five_sipp_af_mmu.sv` | `compose_paddr` correctly mixes PPN+vaddr for L0/L1/L2 leaves |
+| PMP checks post-translation paddr | `five_sipp_af_core.sv` | spec-compliant: `mmu_resp_paddr` not vaddr |
+| satp CSR registered + readable | `five_sipp_af_csr.sv` | new field `satp_r`; output `satp_out` |
 | 15th test exercises the satp CSR | `programs/build_suite.py` | proves CSR plumbing |
 
 ## What landed in the MMU overhaul (this session)
@@ -64,7 +64,7 @@ is composed at hit time.
 
 ## Feature-by-feature scoreboard vs C-class
 
-| C-class feature | C-class location | Trishul status | Gap |
+| C-class feature | C-class location | 5-SIPP-AF status | Gap |
 |---|---|---|---|
 | RV64I + RV64M + RV64A + RV64C | base ISA | **complete** (+ DOT8 custom) | none |
 | 5-stage in-order pipeline | `stage0..5.bsv` | **complete**, single file | structural refactor pending |
@@ -79,7 +79,7 @@ is composed at hit time.
 | L1 D-cache | external in C-class | module exists, **not wired** | needs MMIO-bypass logic |
 | Hardware FPU (F + D) | `fpu/` + HardFloat | **stub only** | replace `$real` with synthesizable IEEE-754 unit |
 | RVC straddling in IF | `decompress.bsv` + stage0 | **decoder-ready, IF doesn't straddle** | 16-bit aligned fetch buffer needed |
-| AXI4 bus | C-class TileLink/AXI | **partial** (`trishul_axi4lite` wrapper exists, not in default SoC) | drop in at SoC top |
+| AXI4 bus | C-class TileLink/AXI | **partial** (`five_sipp_af_axi4lite` wrapper exists, not in default SoC) | drop in at SoC top |
 | Tape-out track record | yes (RISECREEK, etc.) | none | physical design flow |
 
 ## Cycle-budget snapshot
@@ -125,11 +125,11 @@ In rough order of effort:
    ~3 weeks.
 4. **RVC straddling IF** — proper 16-bit-aligned fetch buffer with
    cross-word handling.  ~1 week.
-5. **Per-stage file split** — refactor the monolithic `trishul_core.sv`
+5. **Per-stage file split** — refactor the monolithic `five_sipp_af_core.sv`
    into `stage0..5.sv` with a `pipe_ifcs.sv` interface file.  Pure
    structural work, ~3 days.
 6. **AXI4 at SoC top** — replace the flat MemoryBus with the existing
-   `trishul_axi4lite` wrapper for all peripherals.  ~3 days.
+   `five_sipp_af_axi4lite` wrapper for all peripherals.  ~3 days.
 7. **riscv-arch-test conformance** — set up riscv-gcc + riscof, plumb
    ELF loader.  ~2 weeks.
 
@@ -149,7 +149,7 @@ $ wc -l shakti_ref/c-class/src/*.bsv (excluding subdirs)
 8 247 (top-level only; full tree with fpu/, mbox/, predictors/ ≈ 17 000)
 ```
 
-Trishul is now closing in on parity for the **architectural surface** (all
+5-SIPP-AF is now closing in on parity for the **architectural surface** (all
 the stage operations + multi-cycle execution + MMU + privilege).  The
 remaining gap is dominated by FPU, caches, and verification infrastructure
 — not the core itself.

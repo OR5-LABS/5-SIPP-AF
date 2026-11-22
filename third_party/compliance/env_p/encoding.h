@@ -1,12 +1,12 @@
 // encoding.h -- reduced RISC-V encoding constants for the riscv-tests "p"
-// environment on Trishul.  The official riscv-tests env submodule
+// environment on 5-SIPP-AF.  The official riscv-tests env submodule
 // (riscv-test-env, which carries the full generated encoding.h) was not
 // available in the vendored tree, so this file defines only the constants the
 // vendored rv64ui/um/ua/uc/mi/si sources and riscv_test.h use.  Values follow
 // the RISC-V Privileged Architecture specification (same names and values as
 // riscv-test-env/encoding.h).
-#ifndef TRISHUL_ENCODING_H
-#define TRISHUL_ENCODING_H
+#ifndef FIVE_SIPP_AF_ENCODING_H
+#define FIVE_SIPP_AF_ENCODING_H
 
 #define MSTATUS_SIE         0x00000002
 #define MSTATUS_MIE         0x00000008

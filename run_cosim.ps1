@@ -1,4 +1,4 @@
-# run_cosim.ps1 — Co-simulation runner: run each Trishul hex on both the
+# run_cosim.ps1 — Co-simulation runner: run each 5-SIPP-AF hex on both the
 # SV testbench and the Python golden reference, then diff their traces.
 #
 # Reports PASS / FAIL / DIFF per test, plus a summary at the end.
@@ -24,7 +24,7 @@ $VVP    = "C:\iverilog\bin\vvp.exe"
 $PYTHON = "python"
 
 # Re-build SV sim binary if missing
-if (-not (Test-Path "sim\tb_trishul")) {
+if (-not (Test-Path "sim\tb_five_sipp_af")) {
     Write-Host "Building sim binary..."
     & "$root\build.ps1" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
@@ -59,7 +59,7 @@ foreach ($t in $tests) {
     $goldTrace= Join-Path $testTraceDir "gold.jsonl"
 
     # ── 1. SV side ────────────────────────────────────────────────────────────
-    $svOut = & $VVP sim\tb_trishul "+IMEM=$hexpath" 2>&1
+    $svOut = & $VVP sim\tb_five_sipp_af "+IMEM=$hexpath" 2>&1
     $svOutStr = $svOut -join "`n"
     $svPassed = $svOutStr -match "tohost write: 0x0+1\b"
 

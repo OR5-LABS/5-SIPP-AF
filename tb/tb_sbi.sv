@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_sbi.sv — Testbench for the AstraV SBI runtime + S-mode mini-OS demo.
 //
-// Drives trishul_soc with programs/build/sbi_os.hex (or sbi_os_neg.hex).
+// Drives five_sipp_af_soc with programs/build/sbi_os.hex (or sbi_os_neg.hex).
 // Captures every byte the firmware writes to the UART TX register and asserts
 // the expected transcript (banner + tick line) appeared IN ORDER.  A mismatch,
 // a missing byte, or timeout is a FAIL.
@@ -31,7 +31,7 @@ module tb_sbi;
   logic        serial_rx;
   assign serial_rx = 1'b1;
 
-  trishul_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
+  five_sipp_af_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
     .clk(clk), .rst(rst),
     .leds(leds),
     .tohost(tohost), .tohost_we(tohost_we),

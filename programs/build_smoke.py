@@ -1,4 +1,4 @@
-"""Hand-assemble an RV64IMAC smoke test for Trishul.
+"""Hand-assemble an RV64IMAC smoke test for 5-SIPP-AF.
 
 Verifies:
   1. RV64 arithmetic (ADDI, ADD, SUB)

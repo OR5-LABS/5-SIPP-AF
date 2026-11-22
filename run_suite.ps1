@@ -9,7 +9,7 @@ $VVP = "C:\iverilog\bin\vvp.exe"
 $IVL = "C:\iverilog\bin\iverilog.exe"
 
 # Build sim binary if missing
-if (-not (Test-Path "sim\tb_trishul")) {
+if (-not (Test-Path "sim\tb_five_sipp_af")) {
     Write-Host "Building sim binary..."
     & "$root\build.ps1" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "build failed" }
@@ -31,7 +31,7 @@ foreach ($t in $tests) {
     # Skip the default smoke.hex and the dual-hart SMP image (smp.hex is run by
     # run_smp.sh against the 2-hart tb, not the single-hart suite tb).
     if ($name -eq "smoke" -or $name -eq "smp") { continue }
-    $out = & $VVP sim\tb_trishul "+IMEM=$hexpath" 2>&1
+    $out = & $VVP sim\tb_five_sipp_af "+IMEM=$hexpath" 2>&1
     $outstr = $out -join "`n"
     if ($outstr -match "tohost write: 0x0+1\b") {
         $cyc = if ($outstr -match "at cycle (\d+)") { $matches[1] } else { "?" }

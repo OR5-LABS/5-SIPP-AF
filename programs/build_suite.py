@@ -1,4 +1,4 @@
-"""Build a riscv-tests-style suite for Trishul.
+"""Build a riscv-tests-style suite for 5-SIPP-AF.
 
 Each test is a stand-alone self-checking program that exercises one ISA
 or feature area.  Pass = write 1 to tohost.  Fail = write 2.
@@ -7,8 +7,8 @@ Tests share a common test harness (mtvec setup, fail/pass macros).  Each
 test produces its own .hex file under programs/build/.
 
 Usage from the testbench:
-    vvp tb_trishul +IMEM=programs/build/<name>.hex
-    vvp tb_trishul +IMEM=programs/build/<name>.hex +TRACE=1   (debug)
+    vvp tb_five_sipp_af +IMEM=programs/build/<name>.hex
+    vvp tb_five_sipp_af +IMEM=programs/build/<name>.hex +TRACE=1   (debug)
 
 A driver script (run_suite.ps1) runs every .hex and tabulates results.
 """
@@ -578,7 +578,7 @@ def test_amo_basic():
 
 def test_fp_double():
     """'D' extension integrated in the pipeline: build two doubles, run
-    FADD.D / FSUB.D / FMUL.D through the real trishul_fpu_dp datapath, move
+    FADD.D / FSUB.D / FMUL.D through the real five_sipp_af_fpu_dp datapath, move
     results back to integer regs and bne-check against hand-computed IEEE-754
     binary64 bit patterns.  Also exercises the FLD/FSD memory path.
 
@@ -2450,7 +2450,7 @@ if __name__ == "__main__":
     # boot: build page tables, enable the MMU, JUMP INTO THE VIRTUAL address
     # space, run the "kernel" from its high VA, take one scheduler timer tick,
     # clean SBI poweroff).  Verified separately under tb/tb_protokernel.sv
-    # (byte-exact UART transcript + observed virtual-fetch), NOT tb_trishul,
+    # (byte-exact UART transcript + observed virtual-fetch), NOT tb_five_sipp_af,
     # because its pass criterion is the console transcript, not a tohost store.
     # Run it with:  bash run_protokernel.sh
     # ------------------------------------------------------------------
