@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# run_sbi.sh — Build & run the AstraV SBI runtime + S-mode mini-OS demo.
+# run_sbi.sh — Build & run the OR5 SBI runtime + S-mode mini-OS demo.
 # ============================================================================
 set -uo pipefail
 cd "$(dirname "$0")"
