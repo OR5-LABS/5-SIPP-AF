@@ -1,7 +1,7 @@
 # ============================================================================
 # five_sipp_af_nexys_a7.xdc — Xilinx Vivado constraints for 5-SIPP-AF on Nexys A7-100T
 #
-# Same pin map as the Vajra build — 5-SIPP-AF is a drop-in replacement at the
+# Same pin map as the Five-SIPP-ES build — 5-SIPP-AF is a drop-in replacement at the
 # board level. Pulled from the Digilent Nexys A7 Master XDC.
 # ============================================================================
 

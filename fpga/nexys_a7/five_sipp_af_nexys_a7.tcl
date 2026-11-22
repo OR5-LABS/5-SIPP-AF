@@ -10,7 +10,7 @@ if {[llength $argv] != 2} {
 
 set root      [lindex $argv 0]
 set build_dir [lindex $argv 1]
-set fpga_dir  $root/trishul/fpga/nexys_a7
+set fpga_dir  $root/five_sipp_af/fpga/nexys_a7
 
 file mkdir $build_dir
 cd $build_dir

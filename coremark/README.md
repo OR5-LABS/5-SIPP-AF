@@ -1,6 +1,6 @@
-# CoreMark on Brahmastra
+# CoreMark on Three-SIPP-ES
 
-This directory contains the scripts and source files to run the [EEMBC CoreMark](https://www.eembc.org/coremark/) benchmark on the Brahmastra RV32IM processor.
+This directory contains the scripts and source files to run the [EEMBC CoreMark](https://www.eembc.org/coremark/) benchmark on the Three-SIPP-ES RV32IM processor.
 
 ## Toolchain & Environment
 
@@ -17,7 +17,7 @@ The benchmark is compiled for a 32-bit RISC-V target with the `IM` extensions (I
 
 ## Performance Results
 
-Brahmastra achieves a score of **2.68 CoreMark/MHz** in simulation.
+Three-SIPP-ES achieves a score of **2.68 CoreMark/MHz** in simulation.
 
 ### Simulation
 - **Environment**: Verilator testbench (`tb_brahmastra`)

@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_af_core.sv — 5-SIPP-AF RV64IMAC 5-stage in-order pipeline.
-// Same skeleton as Vajra but 64-bit datapath, RV64 memory widths, RV64 CSR.
+// Same skeleton as Five-SIPP-ES but 64-bit datapath, RV64 memory widths, RV64 CSR.
 // ============================================================================
 
 `default_nettype none

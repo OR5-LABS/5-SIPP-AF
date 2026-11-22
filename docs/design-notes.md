@@ -2,14 +2,14 @@
 
 A SystemVerilog implementation aimed at filling the role of **SHAKTI C-class**
 (the IIT Madras RV64GCSUN core) with native PQC and AI extensions. Built
-on top of Vajra's architecture, widened to 64-bit, with C-class-shaped
+on top of Five-SIPP-ES's architecture, widened to 64-bit, with C-class-shaped
 features added — now hardened for FPGA bring-up and tape-out preparation.
 
 Total: **~3,900 lines** of SystemVerilog across 24 modules.
 
-## Feature matrix (vs SHAKTI C-class, vs Vajra)
+## Feature matrix (vs SHAKTI C-class, vs Five-SIPP-ES)
 
-| | **SHAKTI C-class** | **Vajra** | **5-SIPP-AF** |
+| | **SHAKTI C-class** | **Five-SIPP-ES** | **5-SIPP-AF** |
 |---|---|---|---|
 | ISA | RV64GCSUN | RV32IMAC + DOT8 | **RV64IMAC + partial A + DOT8** |
 | Privilege | M+S+U+N | M+S+U | **M+S+U** ✅ |
@@ -172,9 +172,9 @@ recipe per board. From the repo root:
 
 ```bash
 cd common/fpga
-make trishul-nexys    # Xilinx Vivado batch synthesis
-make trishul-ice40    # yosys + nextpnr-ice40 (UP5K BRAM-tight — may fail PnR)
-make trishul-ecp5     # yosys + nextpnr-ecp5
+make five_sipp_af-nexys    # Xilinx Vivado batch synthesis
+make five_sipp_af-ice40    # yosys + nextpnr-ice40 (UP5K BRAM-tight — may fail PnR)
+make five_sipp_af-ecp5     # yosys + nextpnr-ecp5
 ```
 
 ## Path to silicon

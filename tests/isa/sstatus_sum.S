@@ -1,4 +1,4 @@
-# sstatus_sum.S -- Trishul directed test (not part of riscv-tests): S-mode can
+# sstatus_sum.S -- Five-SIPP-AF directed test (not part of riscv-tests): S-mode can
 # set and clear sstatus.SUM (bit 18), which the Sv39 MMU uses to allow
 # supervisor access to user pages.  The bit used to be missing from the
 # mstatus/sstatus write masks, so it always read 0.

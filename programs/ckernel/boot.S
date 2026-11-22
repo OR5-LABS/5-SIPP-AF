@@ -1,5 +1,5 @@
 # =============================================================================
-# boot.S — Trishul C-runtime supervisor: M-mode firmware + crt0 + SBI handler.
+# boot.S — Five-SIPP-AF C-runtime supervisor: M-mode firmware + crt0 + SBI handler.
 #
 # This is the machine-level bring-up that a real RISC-V system runs BEFORE the
 # C kernel: it mirrors OpenSBI's job (M-mode firmware) plus the crt0 a freestanding
@@ -7,7 +7,7 @@
 # kmain() running in S-mode, exactly the OpenSBI -> S-mode-kernel model that Linux
 # and xv6 use.
 #
-# Reset PC = 0x0 (Trishul RESET_ADDR).  All code is fetched from IRAM (<64KB),
+# Reset PC = 0x0 (Five-SIPP-AF RESET_ADDR).  All code is fetched from IRAM (<64KB),
 # page tables + stack + .bss live in DRAM at 0x80000000.
 #
 # Memory map (from trishul_soc.sv):

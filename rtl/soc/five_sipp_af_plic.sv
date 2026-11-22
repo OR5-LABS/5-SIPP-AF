@@ -1,6 +1,6 @@
 // ============================================================================
 // five_sipp_af_plic.sv — Minimal PLIC (8 sources, M+S contexts), 64-bit MMIO.
-// Same logic as Vajra's PLIC but with a 64-bit read/write interface.
+// Same logic as Five-SIPP-ES's PLIC but with a 64-bit read/write interface.
 // ============================================================================
 
 `default_nettype none

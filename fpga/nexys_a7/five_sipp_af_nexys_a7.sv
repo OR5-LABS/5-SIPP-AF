@@ -6,7 +6,7 @@
 // LED[15:0], UART_TXD_IN=C4, UART_RXD_OUT=D4).
 //
 // 5-SIPP-AF is RV64, so the tohost word is 64 bits. LED[15:8] reflect the
-// low byte of tohost like the Vajra wrapper does. Two IRAM/DRAM 64 KB
+// low byte of tohost like the Five-SIPP-ES wrapper does. Two IRAM/DRAM 64 KB
 // blocks compile to about 1.0 Mb of BRAM, leaving the rest of the 4860 Kb
 // of XC7A100T BRAM for the L1I/L1D caches and the NTT accelerator's
 // internal storage.
