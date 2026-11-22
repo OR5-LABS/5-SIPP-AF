@@ -1,5 +1,5 @@
 // ============================================================================
-// kernel.c — Trishul C-runtime supervisor (freestanding S-mode kernel).
+// kernel.c — 5-SIPP-AF C-runtime supervisor (freestanding S-mode kernel).
 //
 // This is a REAL C kernel compiled by riscv64-linux-gnu-gcc (-ffreestanding
 // -nostdlib -mcmodel=medany), entered from boot.S in S-mode, exactly like a
@@ -18,7 +18,7 @@
 //   6. Clean SBI shutdown.
 //
 // All console output is real: each character is emitted by the M-mode SBI
-// firmware to the Trishul UART, captured on stdout by the simulator.
+// firmware to the 5-SIPP-AF UART, captured on stdout by the simulator.
 // ============================================================================
 
 #include <stdint.h>
@@ -209,7 +209,7 @@ static void trap_init(void) {
 void kmain(void) {
   puts_("\n");
   puts_("========================================\n");
-  puts_(" AstraV Trishul RV64 : C-runtime supervisor\n");
+  puts_(" AstraV 5-SIPP-AF RV64 : C-runtime supervisor\n");
   puts_(" (freestanding C kernel, S-mode, Sv39)\n");
   puts_("========================================\n");
 

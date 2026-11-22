@@ -2,7 +2,7 @@
 module tb_ds;
   reg clk=0, rst=1, start=0, is_sqrt=0; reg [2:0] rm=0; reg [63:0] a=0, b=0;
   wire busy, done; wire [63:0] y; wire [4:0] flags;
-  trishul_fdivsqrt_dp dut(.clk(clk),.rst(rst),.start(start),.is_sqrt(is_sqrt),.rm(rm),.a(a),.b(b),.busy(busy),.done(done),.y(y),.flags(flags));
+  five_sipp_af_fdivsqrt_dp dut(.clk(clk),.rst(rst),.start(start),.is_sqrt(is_sqrt),.rm(rm),.a(a),.b(b),.busy(busy),.done(done),.y(y),.flags(flags));
   always #5 clk=~clk;
   integer fd, n, sq, r; reg [63:0] ia, ib, ey; reg [4:0] ef; integer errs=0, cnt=0;
   initial begin

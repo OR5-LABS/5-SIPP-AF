@@ -1,24 +1,24 @@
 // ============================================================================
-// tb_fpu_dp.sv — self-checking testbench for trishul_fpu_dp (binary64
+// tb_fpu_dp.sv — self-checking testbench for five_sipp_af_fpu_dp (binary64
 // FADD.D / FSUB.D / FMUL.D).  Golden expected bit patterns are hand/Python
 // computed IEEE-754 binary64 results (round-to-nearest-even).  Runs under
 // Icarus Verilog 12; no reals, no $-system FP functions.
 //
-//   iverilog -g2012 -o sim/tb_fpu_dp rtl/core/trishul_fpu_dp.sv tb/tb_fpu_dp.sv
+//   iverilog -g2012 -o sim/tb_fpu_dp rtl/core/five_sipp_af_fpu_dp.sv tb/tb_fpu_dp.sv
 //   vvp sim/tb_fpu_dp
 // ============================================================================
 `timescale 1ns/1ps
-`include "trishul_fpu_dp.sv"
+`include "five_sipp_af_fpu_dp.sv"
 
 module tb_fpu_dp;
-  import trishul_fpu_dp_pkg::*;
+  import five_sipp_af_fpu_dp_pkg::*;
 
   dp_op_e      op;
   logic [2:0]  rm;
   logic [63:0] a, b, y;
   logic [4:0]  flags;
 
-  trishul_fpu_dp dut(.op(op), .rm(rm), .a(a), .b(b), .y(y), .flags(flags));
+  five_sipp_af_fpu_dp dut(.op(op), .rm(rm), .a(a), .b(b), .y(y), .flags(flags));
 
   integer errors = 0;
   integer count  = 0;

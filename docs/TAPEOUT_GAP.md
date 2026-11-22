@@ -1,8 +1,8 @@
-# Trishul — what's actually needed for tape-out
+# 5-SIPP-AF — what's actually needed for tape-out
 
 ## TL;DR
 
-Trishul is now a **simulation-verified + lint-clean SystemVerilog** SoC that
+5-SIPP-AF is now a **simulation-verified + lint-clean SystemVerilog** SoC that
 passes 35/35 self-checking RV64IMAC tests under Icarus Verilog 12, elaborates
 under the slang-frontend yosys (so it actually goes through a real synthesis
 flow), and has top-level FPGA wrappers + constraints for three popular
@@ -16,19 +16,19 @@ below.
 - **Parameterized SoC**: `CLK_HZ`, `UART_BAUD`, `IRAM_WORDS`, `DRAM_WORDS`
   exposed at the SoC top so each FPGA wrapper sizes things appropriately.
 - **Two real RTL bugs fixed**, exposed by new corner-case tests:
-  1. `trishul_div.sv` divide-by-zero / overflow shortcut used a stale
+  1. `five_sipp_af_div.sv` divide-by-zero / overflow shortcut used a stale
      registered `want_rem`. Now uses combinational `op_is_rem(op)`.
      Without this, `REM by 0` after any prior `DIV` returned -1, not the
      dividend per RISC-V spec.
-  2. `trishul_decode.sv` AMO ops fed `rs2` into the ALU's b input,
+  2. `five_sipp_af_decode.sv` AMO ops fed `rs2` into the ALU's b input,
      corrupting the atomic address (which is `rs1 + 0`). Now sets
      `use_imm=1` so the ALU computes `rs1` cleanly.
 - **Slang-frontend compatibility fixes**:
   - Forward-declared `csr_satp`, `csr_mxr`, `csr_sum`, `mmu_resp_paddr`,
-    `walker_cycle` in `trishul_core.sv`.
+    `walker_cycle` in `five_sipp_af_core.sv`.
   - Fixed out-of-range bit-select `ld_off[8:5]` → `ld_off[7:5]` in
-    `trishul_compress.sv` (a real bug latent in C.SD encoding).
-  - Fixed `integer + b[63:0]` width-mismatch in `trishul_pmp.sv` by
+    `five_sipp_af_compress.sv` (a real bug latent in C.SD encoding).
+  - Fixed `integer + b[63:0]` width-mismatch in `five_sipp_af_pmp.sv` by
     explicitly zero-extending.
 - **SVA assertions** module bound to the core via the testbench. 9
   procedural assertions covering PC-no-X, x0-write integrity, redirect
@@ -48,7 +48,7 @@ below.
 - **Verilator + Yosys + nextpnr + sby + gtkwave** installed via OSS CAD
   Suite (D:\tools\oss-cad-suite\). Verilator lint surfaces real findings
   (see "Lint findings" below) and yosys (with slang plugin) successfully
-  elaborates the full `trishul_soc`.
+  elaborates the full `five_sipp_af_soc`.
 - **CI workflow** at `../.github/workflows/ci.yml` that runs the lint,
   the suite, and the cosim tests on each push.
 - **Detailed cores comparison** at `../CORES_COMPARISON.md` — honest
@@ -98,9 +98,9 @@ up before tape-out.
 
 | File | Line | Severity | Issue |
 |---|---|---|---|
-| `trishul_div.sv` | 163, 179, 180 | BLKSEQ | Blocking `=` in `always_ff` (intentional staging tmps; should hoist to `always_comb`) |
-| `trishul_clint.sv` | 35 | MULTIDRIVEN | `mtime` written by two processes |
-| `trishul_plic.sv` | 86 | MULTIDRIVEN | Loop var `j` used across two always blocks |
+| `five_sipp_af_div.sv` | 163, 179, 180 | BLKSEQ | Blocking `=` in `always_ff` (intentional staging tmps; should hoist to `always_comb`) |
+| `five_sipp_af_clint.sv` | 35 | MULTIDRIVEN | `mtime` written by two processes |
+| `five_sipp_af_plic.sv` | 86 | MULTIDRIVEN | Loop var `j` used across two always blocks |
 | `vajra_csr.sv` | 156, 163 | MULTIDRIVEN | `mip_comb` has two drivers — same signal assigned in two `always_comb` blocks |
 | `vajra_alu.sv` | 26 | WIDTHTRUNC | 65-bit MULS truncated to 64 — expected for low-half mul |
 | `vajra_plic.sv` | 69, 141 | WIDTHTRUNC | Bit extraction `addr[7:2]` from 6-bit field, but array indexed 4-bit |
@@ -132,7 +132,7 @@ up before tape-out.
 
 ### ISA / functional gaps still in software simulation
 
-6. **F + D (floating-point)** — `trishul_fpu.sv` is a `$real`-based
+6. **F + D (floating-point)** — `five_sipp_af_fpu.sv` is a `$real`-based
    functional model; excluded from the iverilog build because iverilog
    12 lacks `$bitstoshortreal`. Replace with pure-RTL IEEE-754: FADD,
    FSUB, FMUL, FDIV (Goldschmidt), FSQRT (Newton-Raphson), FCMP, FCVT,
@@ -181,15 +181,15 @@ up before tape-out.
 ### Physical design
 
 21. **Synthesis to a real PDK** — yosys with slang now **elaborates**
-    the full `trishul_soc` (this turn). Need a foundry-specific standard
+    the full `five_sipp_af_soc` (this turn). Need a foundry-specific standard
     cell library (or ASAP7 open PDK) to complete synth, P&R, sign-off.
 22. **Timing closure** — analyze critical paths. The combinational
-    128-bit signed multiplier in `trishul_alu` and the Keccak-f[1600]
+    128-bit signed multiplier in `five_sipp_af_alu` and the Keccak-f[1600]
     parallel θ-ρ-π-χ-ι datapath are the obvious risk paths; both will
     need pipeline registers to close at 1 GHz on a 16 nm node.
 23. **Floorplan + place & route + LVS/DRC** — full physical sign-off.
 24. **DFT insertion** — scan chain insertion, ATPG, fault coverage > 95%.
-    None of the flops in Trishul are scan-equipped. ICG primitive exists
+    None of the flops in 5-SIPP-AF are scan-equipped. ICG primitive exists
     at `../common/rtl/common_clkgate.sv`.
 25. **Memory BIST** — built-in self-test for SRAMs; relevant once BRAM
     is replaced with foundry SRAM IP. Hooks needed in `common_bram_*`.
@@ -248,7 +248,7 @@ with "a chip you can hold in your hand."
   then you'd want one more full silicon-bringup cycle on FPGA before
   submitting GDS.
 
-That's the honest answer. Trishul today is at the boundary between v2 and
+That's the honest answer. 5-SIPP-AF today is at the boundary between v2 and
 v3 — a sound foundation, 20 ISA features verified in simulation, lint-clean
 under verilator, elaborates under yosys+slang, FPGA-flow-ready — but not
 within five orders of magnitude of the verification depth a tape-out

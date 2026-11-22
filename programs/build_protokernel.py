@@ -1,4 +1,4 @@
-"""Build a multi-stage "proto-kernel" for Trishul (RV64) that mimics the
+"""Build a multi-stage "proto-kernel" for 5-SIPP-AF (RV64) that mimics the
 EARLY BOOT SEQUENCE of a real Linux/RISC-V supervisor (arch/riscv/kernel/head.S
 + the first steps of start_kernel) as far as is practical inside the iverilog
 simulator.

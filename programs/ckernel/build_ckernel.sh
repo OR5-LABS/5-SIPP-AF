@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
-# build_ckernel.sh — compile the Trishul C-runtime supervisor and pack it into
-# the +IMEM hex format the Trishul TB / Verilator sim expects (one 64-bit word
+# build_ckernel.sh — compile the 5-SIPP-AF C-runtime supervisor and pack it into
+# the +IMEM hex format the 5-SIPP-AF TB / Verilator sim expects (one 64-bit word
 # per line, little-endian).  Run under WSL (riscv64-linux-gnu-gcc):
 #   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' wsl -u root bash \
 #     -c "cd /mnt/d/.../trishul && bash programs/ckernel/build_ckernel.sh"

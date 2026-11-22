@@ -1,5 +1,5 @@
-/* Trishul adaptation of riscv-tests env/p/link.ld: everything is linked at
-   0x0 (Trishul IRAM, 64 KB, where the testbench loads the image and the core
+/* 5-SIPP-AF adaptation of riscv-tests env/p/link.ld: everything is linked at
+   0x0 (5-SIPP-AF IRAM, 64 KB, where the testbench loads the image and the core
    starts after reset) instead of 0x8000_0000. */
 OUTPUT_ARCH( "riscv" )
 ENTRY(_start)

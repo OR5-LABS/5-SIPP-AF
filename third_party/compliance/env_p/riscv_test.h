@@ -1,15 +1,15 @@
 // riscv_test.h -- riscv-tests "p" (physical memory, no virtual memory)
-// environment, adapted for the Trishul SoC.  Structure and semantics follow
+// environment, adapted for the 5-SIPP-AF SoC.  Structure and semantics follow
 // riscv-test-env/p/riscv_test.h (BSD license, see ../riscv-tests/LICENSE):
 // the same reset sequence (clear x1-x31, satp=0, open PMP entry 0, no
 // delegation, trap_vector with weak mtvec_handler/stvec_handler hooks) and
 // the same privilege set-up (RVTEST_RV64U tests run in U-mode, RVTEST_RV64S
 // in S-mode, RVTEST_RV64M in M-mode, entered through mret).
 //
-// Trishul-specific changes:
+// 5-SIPP-AF-specific changes:
 //   * The image is linked at 0x0 (IRAM) -- see link.ld.
 //   * Results go to the SoC's memory-mapped tohost register at 0x2000_0000
-//     (a 64-bit sd, which the testbench tb_trishul.sv watches) instead of a
+//     (a 64-bit sd, which the testbench tb_five_sipp_af.sv watches) instead of a
 //     tohost symbol polled by a host.  PASS writes 1, FAIL writes
 //     (TESTNUM<<1)|1, an unexpected trap writes TESTNUM|1337.
 #ifndef _ENV_PHYSICAL_SINGLE_CORE_H
@@ -17,7 +17,7 @@
 
 #include "encoding.h"
 
-#define TRISHUL_TOHOST 0x20000000
+#define FIVE_SIPP_AF_TOHOST 0x20000000
 
 //-----------------------------------------------------------------------
 // Begin Macro
@@ -153,8 +153,8 @@ handle_exception:                                                       \
         /* some unhandlable exception occurred */                       \
   1:    ori TESTNUM, TESTNUM, 1337;                                     \
   write_tohost:                                                         \
-        /* Trishul: 64-bit store to the SoC tohost register */          \
-        li t5, TRISHUL_TOHOST;                                          \
+        /* 5-SIPP-AF: 64-bit store to the SoC tohost register */          \
+        li t5, FIVE_SIPP_AF_TOHOST;                                          \
         sd TESTNUM, 0(t5);                                              \
         j write_tohost;                                                 \
 reset_vector:                                                           \

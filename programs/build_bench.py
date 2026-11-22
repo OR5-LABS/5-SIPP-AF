@@ -1,4 +1,4 @@
-"""Build a long-running benchmark image for Trishul sim-speed measurement.
+"""Build a long-running benchmark image for 5-SIPP-AF sim-speed measurement.
 
 A tight software loop iterates N times (a 64-bit down-counter), doing a few
 ALU ops per iteration, then writes 1 to tohost.  N is chosen so the run takes

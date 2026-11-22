@@ -1,4 +1,4 @@
-"""build_smp.py — Dual-core (2-hart) SMP test program for Trishul.
+"""build_smp.py — Dual-core (2-hart) SMP test program for 5-SIPP-AF.
 
 Both harts start at PC 0 and run the SAME image; each self-selects its role by
 reading `mhartid`.  The program stresses genuine inter-hart synchronisation:
@@ -8,7 +8,7 @@ reading `mhartid`.  The program stresses genuine inter-hart synchronisation:
     one hart's SC commits a write to the counter word, the other hart's live
     reservation on that word must be broken so its in-flight SC fails and it
     retries.  That cross-hart reservation break is exactly the snoop mechanism
-    added to trishul_core.  With the snoop DISABLED (the negative control) both
+    added to five_sipp_af_core.  With the snoop DISABLED (the negative control) both
     racing SCs "succeed", updates are lost, and the counter ends < 2*N.
 
   * amoadd.d on a shared DONE word (hardware atomic RMW) as a barrier — each

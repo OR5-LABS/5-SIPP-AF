@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_protokernel.sv — Testbench for the AstraV multi-stage proto-kernel boot.
 //
-// Drives trishul_soc with programs/build/protokernel.hex (or _neg.hex).  The
+// Drives five_sipp_af_soc with programs/build/protokernel.hex (or _neg.hex).  The
 // proto-kernel walks the SAME early-boot stages as Linux/RISC-V head.S:
 //   Stage 0 (M-mode SBI firmware) -> Stage 1 (S-mode _start: build page tables,
 //   enable the MMU) -> jump into the HIGH virtual address space -> Stage 2
@@ -33,7 +33,7 @@ module tb_protokernel;
   logic        serial_rx;
   assign serial_rx = 1'b1;
 
-  trishul_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
+  five_sipp_af_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
     .clk(clk), .rst(rst),
     .leds(leds),
     .tohost(tohost), .tohost_we(tohost_we),

@@ -1,9 +1,9 @@
-// Trishul (RV64) bare-metal env for the official riscv-tests. Identical to the
+// 5-SIPP-AF (RV64) bare-metal env for the official riscv-tests. Identical to the
 // shared RV32 env but writes the 64-bit tohost with `sd` (not `sw`), so the
 // full 64-bit result lands cleanly (a 32-bit sw replicates the datum across the
-// bus, corrupting Trishul's 64-bit tohost). PASS=1, FAIL=(TESTNUM<<1)|1, trap=0x1337.
-#ifndef _ENV_TRISHUL_TEST_H
-#define _ENV_TRISHUL_TEST_H
+// bus, corrupting 5-SIPP-AF's 64-bit tohost). PASS=1, FAIL=(TESTNUM<<1)|1, trap=0x1337.
+#ifndef _ENV_FIVE_SIPP_AF_TEST_H
+#define _ENV_FIVE_SIPP_AF_TEST_H
 #define TESTNUM gp
 #define RVTEST_RV32U
 #define RVTEST_RV64U

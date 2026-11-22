@@ -15,7 +15,7 @@ module tb_ctrace;
   logic        serial_rx;
   assign serial_rx = 1'b1;
 
-  trishul_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
+  five_sipp_af_soc #(.CLK_HZ(115_200), .UART_BAUD(115_200)) dut (
     .clk(clk), .rst(rst),
     .leds(leds),
     .tohost(tohost), .tohost_we(tohost_we),
