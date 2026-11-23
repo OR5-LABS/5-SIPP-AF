@@ -67,10 +67,10 @@ module tb_protokernel;
   end
 
   // ---- Expected transcript (the full boot narrative, byte-exact, in order) ----
-  //   "[S0]ok\n[S1]mmu on\n[S2]virt\nAstraV/proto-kernel boot\ntick\n[halt]\n"
-  localparam int EXP_LEN = 64;
+  //   "[S0]ok\n[S1]mmu on\n[S2]virt\nOR5/proto-kernel boot\ntick\n[halt]\n"
+  localparam int EXP_LEN = 61;
   byte exp_bytes [0:EXP_LEN-1];
-  // "[S0]ok\n[S1]mmu on\n[S2]virt\nAstraV/proto-kernel boot\ntick\n[halt]\n"
+  // "[S0]ok\n[S1]mmu on\n[S2]virt\nOR5/proto-kernel boot\ntick\n[halt]\n"
   initial begin
     // [S0]ok\n
     exp_bytes[ 0]="["; exp_bytes[ 1]="S"; exp_bytes[ 2]="0"; exp_bytes[ 3]="]";
@@ -84,19 +84,18 @@ module tb_protokernel;
     exp_bytes[22]="v"; exp_bytes[23]="i"; exp_bytes[24]="r"; exp_bytes[25]="t";
     exp_bytes[26]=8'h0A;
     // OR5/proto-kernel boot\n
-    exp_bytes[27]="A"; exp_bytes[28]="s"; exp_bytes[29]="t"; exp_bytes[30]="r";
-    exp_bytes[31]="a"; exp_bytes[32]="V"; exp_bytes[33]="/"; exp_bytes[34]="p";
-    exp_bytes[35]="r"; exp_bytes[36]="o"; exp_bytes[37]="t"; exp_bytes[38]="o";
-    exp_bytes[39]="-"; exp_bytes[40]="k"; exp_bytes[41]="e"; exp_bytes[42]="r";
-    exp_bytes[43]="n"; exp_bytes[44]="e"; exp_bytes[45]="l"; exp_bytes[46]=" ";
-    exp_bytes[47]="b"; exp_bytes[48]="o"; exp_bytes[49]="o"; exp_bytes[50]="t";
-    exp_bytes[51]=8'h0A;
+    exp_bytes[27]="O"; exp_bytes[28]="R"; exp_bytes[29]="5"; exp_bytes[30]="/";
+    exp_bytes[31]="p"; exp_bytes[32]="r"; exp_bytes[33]="o"; exp_bytes[34]="t";
+    exp_bytes[35]="o"; exp_bytes[36]="-"; exp_bytes[37]="k"; exp_bytes[38]="e";
+    exp_bytes[39]="r"; exp_bytes[40]="n"; exp_bytes[41]="e"; exp_bytes[42]="l";
+    exp_bytes[43]=" "; exp_bytes[44]="b"; exp_bytes[45]="o"; exp_bytes[46]="o";
+    exp_bytes[47]="t"; exp_bytes[48]=8'h0A;
     // tick\n
-    exp_bytes[52]="t"; exp_bytes[53]="i"; exp_bytes[54]="c"; exp_bytes[55]="k";
-    exp_bytes[56]=8'h0A;
+    exp_bytes[49]="t"; exp_bytes[50]="i"; exp_bytes[51]="c"; exp_bytes[52]="k";
+    exp_bytes[53]=8'h0A;
     // [halt]\n
-    exp_bytes[57]="["; exp_bytes[58]="h"; exp_bytes[59]="a"; exp_bytes[60]="l";
-    exp_bytes[61]="t"; exp_bytes[62]="]"; exp_bytes[63]=8'h0A;
+    exp_bytes[54]="["; exp_bytes[55]="h"; exp_bytes[56]="a"; exp_bytes[57]="l";
+    exp_bytes[58]="t"; exp_bytes[59]="]"; exp_bytes[60]=8'h0A;
   end
 
   // ---- UART monitor: capture bytes on the UART tx_load strobe ----
