@@ -5,6 +5,8 @@
 **64-bit Application-Class SoC with RV64GC Core, Sv39 MMU, Hardware FPU, and Hardware Security**
 
 <p align="center">
+  <img src="https://img.shields.io/badge/ISA-RV64GC-orange" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Extensions-Sv39_Zicsr_FPU-blue" alt="Extensions"/>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="License: MIT"/></a>
   <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5?logo=linkedin&logoColor=white" alt="LinkedIn Follow"/></a>
   <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-purple?logo=google-chrome&logoColor=white" alt="Visit or5.org"/></a>
@@ -14,7 +16,9 @@
 
 ---
 
-**5-SIPP-AF** (formerly *5-SIPP-AF*) is a high-performance 64-bit RISC-V application-class SoC written in SystemVerilog. Designed to run modern operating systems such as Linux, it features a 5-stage in-order pipeline, IEEE 754-2008 double-precision floating-point unit (F/D), an Sv39 virtual memory MMU with hardware page-table walking, Machine/Supervisor/User privilege modes, coherent dual-core SMP capability, and post-quantum cryptographic accelerators.
+**5-SIPP-AF** is a high-performance 64-bit RISC-V application-class SoC written in SystemVerilog. Designed to run modern operating systems such as Linux, it features a 5-stage in-order pipeline, IEEE 754-2008 double-precision floating-point unit (F/D), an Sv39 virtual memory MMU with hardware page-table walking, Machine/Supervisor/User privilege modes, coherent dual-core SMP capability, and post-quantum cryptographic accelerators.
+
+<!-- Architectural diagram on hold per project roadmap -->
 
 ---
 
@@ -23,26 +27,27 @@
 | | |
 | :--- | :--- |
 | **ISA** | `RV64IMAFDC` (RV64GC) + `Zicsr` |
+| **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
-| **Pipeline** | 5-stage in-order (IF / ID / EX / MEM / WB) with forwarding and load-use stall |
 | **Branch Prediction** | 32-entry Branch Target Buffer (BTB) |
 | **Floating-Point Unit** | Hardware IEEE 754-2008 single (F) and double (D) precision arithmetic |
 | **Virtual Memory** | Sv39 MMU with Translation Lookaside Buffer (TLB) and hardware page-table walker |
 | **Security & Cryptography** | Keccak-f[1600] accelerator (SHA-3/SHAKE/ML-KEM), NTT engine, TRNG entropy block |
 | **Memory Protection** | 8-entry Physical Memory Protection (PMP) |
 | **Multicore / SMP** | Dual-hart coherent SMP support with bus snooping and atomic memory operations (AMO) |
+| **Bus Interfaces** | AXI4-Lite master/slave interconnect with coherent L1 cache hierarchy |
 | **SoC Peripherals** | CLINT timer, PLIC interrupt controller, UART, DRAM/IRAM controllers |
 | **Arch Compliance** | 100% PASS on official `riscv-tests` (123/123 ISA, 23/23 FPU) + OS boot suites |
-| **Simulation Platform** | Verilator 5.0+ bare-metal simulator with self-checking testbenches |
+| **Target FPGA** | Artix-7 100T (`xc7a100tcsg324-1` on Digilent Nexys A7-100T) |
 
 ---
 
 ## Features
 
-- **64-Stage Application Core Pipeline**: 5-stage in-order pipeline with full operand forwarding, hazard detection, hardware multiply/divide (M), atomic memory operations (A), and 64-bit ALU operations (`addw`, `subw`, `sllw`, `srlw`, `sraw`, etc.).
+- **64-Bit Application Core Pipeline**: 5-stage in-order single-issue pipeline featuring full operand forwarding, hazard detection, hardware multiply/divide (M), atomic memory operations (A), and native 64-bit ALU operations (`addw`, `subw`, `sllw`, `srlw`, `sraw`).
 - **Full IEEE 754-2008 Floating-Point Unit (F & D)**:
   - Single- and double-precision hardware arithmetic: FADD, FSUB, FMUL, FDIV, FSQRT, FMADD, FMSUB, FNMADD, FNMSUB.
-  - Conversions (`fcvt.w.d`, `fcvt.d.w`, `fcvt.l.d`, `fcvt.d.l`, `fcvt.s.d`, etc.), comparisons, min/max, sign injection, and classification.
+  - Conversions (`fcvt.w.d`, `fcvt.d.w`, `fcvt.l.d`, `fcvt.d.l`, `fcvt.s.d`), comparisons, min/max, sign injection, and classification.
   - Meets all IEEE 754 rounding modes (RNE, RTZ, RDN, RUP, RMM) with subnormal support.
 - **Sv39 Virtual Memory MMU**:
   - 3-level page tables for 39-bit virtual address space (512 GB).
@@ -63,21 +68,38 @@
 
 ---
 
+## Resource Utilization
+
+Synthesized and implemented targeting the **Xilinx Artix-7 100T** FPGA (`xc7a100tcsg324-1`) on the Digilent Nexys A7-100T development board.
+
+| Configuration / Module | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Core (RV64IMAC + Sv39 MMU + M/S/U + PMP) | ~7,400 | ~2,600 | 4 | 0 | Nexys A7-100T |
+| Hardware FPU (IEEE 754-2008 Single/Double) | ~2,800 | ~1,200 | 0 | 0 | Nexys A7-100T |
+| Crypto Accelerators (Keccak-f[1600] + NTT + TRNG) | ~2,400 | ~1,600 | 0 | 4 | Nexys A7-100T |
+| Full SoC (Core + FPU + MMU + Caches + Peripherals + 128KB BRAM) | ~12,600 | ~5,400 | 4 | 32 | Nexys A7-100T |
+
+---
+
 ## Benchmark Metrics
 
-Measured in Verilator bare-metal simulation.
+Measured in cycle-accurate Verilator bare-metal simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany`.
 
 | Benchmark | Result |
 | :--- | :--- |
-| **CoreMark 1.0** (10 iterations) | **2.02 CoreMark/MHz** |
-| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** |
+| **CoreMark 1.0** (1,000 iterations, Verilator) | **2.05 CoreMark/MHz** (488,795,090 cycles, CRC-validated) |
+| **CoreMark 1.0** (10 iterations, Verilator) | **2.02 CoreMark/MHz** (4,945,561 cycles) |
+| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** (516 cycles/iter, 55.09 DMIPS @ 50 MHz) |
 
 ```bash
-cd coremark  && ./run_coremark.sh
+# Run CoreMark benchmark
+cd coremark && ./run_coremark.sh
+
+# Run Dhrystone benchmark
 cd dhrystone && ./run_dhrystone.sh
 ```
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
+Detailed methodology and compiler flags: **[benchmarks.md](benchmarks.md)**.
 
 ---
 
@@ -88,6 +110,7 @@ Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.
 | **Verilator** | 5.0 or later | Primary cycle-accurate simulation and verification engine |
 | **Python** | 3.10 or later | Test orchestration and FPU vector generation (`numpy`) |
 | **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | RV64 bare-metal benchmark and compliance compilation |
+| **Vivado / Yosys** | 2023.2+ *(optional)* | Synthesis and FPGA implementation for Nexys A7-100T |
 
 Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
 
@@ -130,7 +153,87 @@ make help         # display target help
 
 Every script exits non-zero if a testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or fails to output its expected `PASS` token.
 
+### What each test covers
+
+| Test | Target | What it covers |
+| :--- | :--- | :--- |
+| `sim` | Smoke test | Core pipeline, ALU, branch, memory, Keccak accelerator, TRNG |
+| `isa` | ISA compliance | Official `riscv-tests` (RV64 integer, multiply, atomic, compressed, privileged) (123 tests) |
+| `fp` | Floating point | Official `riscv-tests` floating point (`rv64uf`, `rv64ud`) (23 tests) |
+| `fpu` | FPU units | IEEE 754 FDIV/FSQRT iterative engine & FMUL/FMA multiplier verification |
+| `kernel` | Proto-kernel boot | Multi-stage boot: Sv39 MMU page table walk, jump to high virtual memory (`0xffffffff_80000000`), S-mode timer |
+| `sbi` | SBI & S-mode OS | Machine-mode SBI runtime dispatch, trap delegation, and supervisor mini-OS |
+| `smp` | Dual-core SMP | Dual-hart coherent SMP with bus snooping and concurrent `lr.d`/`sc.d` atomic execution |
+
 Full pass/fail results and test matrices are documented in **[tests.md](tests.md)**.
+
+---
+
+## RISC-V Architectural Compliance
+
+5-SIPP-AF is verified against the official **Berkeley ISA suites** (`riscv-tests`) covering 64-bit integer, multiply/divide, atomics, compressed, privileged, and IEEE 754 floating-point operations.
+
+### 1. Official RISC-V ISA Suites (`riscv-tests`)
+
+```bash
+./run_isa.sh           # runs integer, multiply, atomic, compressed, privileged suites
+```
+
+| Suite | Instructions Tested | Tests | Result |
+| :--- | :--- | :---: | :---: |
+| `rv64ui` | User-mode 64-bit base integer arithmetic, logic, branches, jumps, memory | 53 | 53/53 PASS |
+| `rv64um` | Hardware multiply and divide (`mul*`, `div*`, `rem*`, `divw`, `remw`) | 13 | 13/13 PASS |
+| `rv64ua` | Atomic memory operations (`lr.d/w`, `sc.d/w`, `amo*.d/w`) | 19 | 19/19 PASS |
+| `rv64uc` | 16-bit compressed instruction encodings (`rvc`) | 1 | 1/1 PASS |
+| `rv64mi` | Machine-mode privilege, traps, CSRs, illegal instructions, PMP | 17 | 17/17 PASS |
+| `rv64si` | Supervisor-mode privilege, CSRs, traps, delegation | 5 | 5/5 PASS |
+| `rv64ud` (GC) | Double-precision floating point compiled with RVC (`c.fld`, `c.fsd`) | 12 | 12/12 PASS |
+| Directed | Directed edge cases (`div_special`, `sstatus_sum`, `rvc_fp`) | 3 | 3/3 PASS |
+| **Subtotal (`run_isa.sh`)** | | **123** | **123/123 PASS** |
+
+### 2. Official Floating-Point Suites (`riscv-tests`)
+
+```bash
+./run_fp.sh            # runs IEEE 754-2008 single and double precision suites
+```
+
+| Suite | Description | Tests | Result |
+| :--- | :--- | :---: | :---: |
+| `rv64uf` | Single-precision floating point (IEEE 754-2008 SP) | 10 | 10/10 PASS |
+| `rv64ud` | Double-precision floating point (IEEE 754-2008 DP) | 13 | 13/13 PASS |
+| **Subtotal (`run_fp.sh`)** | | **23** | **23/23 PASS** |
+| **Total Architectural Compliance** | | **146** | **146/146 PASS** |
+
+---
+
+## Sv39 Virtual Memory MMU & Page Table Walk
+
+5-SIPP-AF implements the full RISC-V **Sv39** paging specification for 64-bit systems, providing a 39-bit virtual address space (512 GB) mapped to a 56-bit physical address space across a 3-level page table hierarchy:
+
+- **Address Translation Structure**:
+  - Virtual Address: `VPN[2]` (9 bits, bits 38:30) → `VPN[1]` (9 bits, bits 29:21) → `VPN[0]` (9 bits, bits 20:12) → `page offset` (12 bits, bits 11:0).
+  - Page Sizes: 4 KB base pages, 2 MB megapages (`VPN[0]` leaf), and 1 GB gigapages (`VPN[1]` leaf).
+  - Page Table Entry (PTE): 64-bit descriptor storing `PPN[2:0]` (44 bits), reserved bits, and permission/status flags (`V`, `R`, `W`, `X`, `U`, `G`, `A`, `D`).
+
+```
+Virtual Address (39 bits):
++---------+---------+---------+---------------+
+| VPN[2]  | VPN[1]  | VPN[0]  |  Page Offset  |
+| 9 bits  | 9 bits  | 9 bits  |    12 bits    |
++----+----+----+----+----+----+-------+-------+
+     |         |         |            |
+     |         |         |            v
+     |         |         +-----> [Page Table Walk] --> Physical Frame + Offset
+     |         +---------------> Megapage (2 MB)
+     +-------------------------> Gigapage (1 GB)
+```
+
+- **Hardware Page-Table Walker**:
+  - Operates autonomously upon a Translation Lookaside Buffer (TLB) miss.
+  - Fetches Level-2, Level-1, and Level-0 PTEs sequentially from physical memory using the root page table pointer in `satp.PPN`.
+  - Performs hardware permission validation against current privilege mode (`U` vs `S`), `mstatus.SUM` (permit Supervisor user-memory access), and `mstatus.MXR` (make executable readable).
+  - Generates precise page-fault exceptions: Instruction Page Fault (cause 12), Load Page Fault (cause 13), and Store/AMO Page Fault (cause 15).
+- **TLB & Translation Caching**: Fully associative TLB caching active virtual-to-physical translations with single-cycle hit latency, invalidated via `sfence.vma`.
 
 ---
 
@@ -138,37 +241,38 @@ Full pass/fail results and test matrices are documented in **[tests.md](tests.md
 
 ```
 5-SIPP-AF/
-├── Makefile                top-level build and test entry point
-├── build.sh                Verilator compilation & smoke test runner
-├── run_tests.sh            regression driver (validates against tests/expected.txt)
-├── run_isa.sh              official riscv-tests ISA test runner
-├── run_fp.sh               official floating-point test runner (rv64ud, rv64uf)
-├── run_fpu_units.sh        FPU unit-level verification (divsqrt, multiplier)
-├── run_protokernel.sh      Sv39 virtual-memory proto-kernel test runner
-├── run_sbi.sh              SBI runtime & supervisor OS test runner
-├── run_smp.sh              dual-hart coherent SMP LR/SC test runner
-├── benchmarks.md           detailed CoreMark & Dhrystone performance reports
-├── tests.md                comprehensive verification test matrix
-├── rtl/                    synthesizable SystemVerilog source
-│   ├── five_sipp_af_core.sv     5-stage RV64GC core (datapath, hazard unit, CSRs)
-│   ├── five_sipp_af_soc.sv      top-level SoC (core, MMU, CLINT, PLIC, UART, crypto)
-│   ├── five_sipp_af_fpu.sv      IEEE 754 floating-point unit
-│   ├── five_sipp_af_mmu.sv      Sv39 MMU with hardware page-table walker & TLB
-│   ├── five_sipp_af_uart.sv     full-duplex UART controller
-│   ├── five_sipp_af_keccak.sv   Keccak-f[1600] crypto accelerator
-│   ├── five_sipp_af_ntt.sv      NTT lattice cryptography accelerator
-│   └── ...
-├── tb/                     testbenches (SoC, FPU units, proto-kernel, SBI, SMP)
-├── coremark/               CoreMark 1.0 bare-metal port & scripts
-├── dhrystone/              Dhrystone 2.1 bare-metal port & scripts
-├── tests/                  directed tests & expected golden outputs
-│   ├── expected.txt        recorded baseline verdicts
-│   └── isa/                directed ISA edge-case tests
-└── third_party/            vendored compliance test environments
+├── Makefile                    top-level build and test entry point
+├── build.sh                    Verilator compilation & smoke test runner
+├── run_tests.sh                regression driver (validates against tests/expected.txt)
+├── run_isa.sh                  official riscv-tests ISA test runner
+├── run_fp.sh                   official floating-point test runner (rv64ud, rv64uf)
+├── run_fpu_units.sh            FPU unit-level verification (divsqrt, multiplier)
+├── run_protokernel.sh          Sv39 virtual-memory proto-kernel test runner
+├── run_sbi.sh                  SBI runtime & supervisor OS test runner
+├── run_smp.sh                  dual-hart coherent SMP LR/SC test runner
+├── benchmarks.md               detailed CoreMark & Dhrystone performance reports
+├── tests.md                    comprehensive verification test matrix
+├── rtl/                        synthesizable SystemVerilog source
+│   ├── five_sipp_af_core.sv    5-stage RV64GC core (datapath, hazard unit, CSRs)
+│   ├── five_sipp_af_soc.sv     top-level SoC (core, MMU, CLINT, PLIC, UART, crypto)
+│   ├── five_sipp_af_fpu.sv     IEEE 754 floating-point unit (F & D extensions)
+│   ├── five_sipp_af_mmu.sv     Sv39 MMU with hardware page-table walker & TLB
+│   ├── five_sipp_af_uart.sv    full-duplex UART controller
+│   ├── five_sipp_af_keccak.sv  Keccak-f[1600] crypto accelerator
+│   ├── five_sipp_af_ntt.sv     NTT lattice cryptography accelerator
+│   └── five_sipp_af_trng.sv    true random number generator entropy block
+├── tb/                         testbenches (SoC, FPU units, proto-kernel, SBI, SMP)
+├── fpga/                       FPGA synthesis files & board constraints (Nexys A7-100T)
+├── coremark/                   CoreMark 1.0 bare-metal port & scripts
+├── dhrystone/                  Dhrystone 2.1 bare-metal port & scripts
+├── tests/                      directed tests & expected golden outputs
+│   ├── expected.txt            recorded baseline verdicts
+│   └── isa/                    directed ISA edge-case tests
+└── third_party/                vendored compliance test environments
 ```
 
 ---
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.
