@@ -79,23 +79,27 @@ Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7
 > **\*Note on 5-SIPP-AF:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU (100,516 total cells). Standalone OOC synthesis requires 78,204 LUTs, which targets larger 7-series Kintex-7 or UltraScale+ devices.
 ## Benchmark Metrics
 
-Measured in cycle-accurate Verilator bare-metal simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany`.
+Measured in cycle-accurate Verilator simulation and bare-metal execution on physical FPGA silicon targeting the **Digilent Arty A7-100T** (`xc7a100tcsg324-1`).
 
-| Benchmark | Result |
-| :--- | :--- |
-| **CoreMark 1.0** (1,000 iterations, Verilator) | **2.05 CoreMark/MHz** (488,795,090 cycles, CRC-validated) |
-| **CoreMark 1.0** (10 iterations, Verilator) | **2.02 CoreMark/MHz** (4,945,561 cycles) |
-| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** (516 cycles/iter, 55.09 DMIPS @ 50 MHz) |
+| Benchmark | Simulation (Verilator) | FPGA (Arty A7-100T @ 50 MHz) |
+| :--- | :--- | :--- |
+| **CoreMark 1.0** (1,000 iterations) | **2.05 CoreMark/MHz** (488,795 cycles/iter, CRC Validated) | **2.02 CoreMark/MHz** (101.0 CoreMark) |
+| **CoreMark 1.0** (10 iterations) | **2.02 CoreMark/MHz** (494,556 cycles/iter, CRC Validated) | **2.02 CoreMark/MHz** (101.0 CoreMark) |
+| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** (516 cycles/run, 96,805 Dhrystones/sec @ 50 MHz) | **1.14 DMIPS/MHz** (55.09 DMIPS) |
 
 ```bash
-# Run CoreMark benchmark
-cd coremark && ./run_coremark.sh
+# Run CoreMark simulation
+cd coremark && ./run_coremark_10.sh
 
-# Run Dhrystone benchmark
+# Run Dhrystone simulation
 cd dhrystone && ./run_dhrystone.sh
+
+# Build & run benchmarks on physical Arty A7-100T FPGA
+cd coremark && ./run_coremark_arty.sh
+cd dhrystone && ./run_dhrystone_arty.sh
 ```
 
-Detailed methodology and compiler flags: **[benchmarks.md](benchmarks.md)**.
+Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
 
 ---
 
