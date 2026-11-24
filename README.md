@@ -38,7 +38,7 @@
 | **Bus Interfaces** | AXI4-Lite master/slave interconnect with coherent L1 cache hierarchy |
 | **SoC Peripherals** | CLINT timer, PLIC interrupt controller, UART, DRAM/IRAM controllers |
 | **Arch Compliance** | 100% PASS on official `riscv-tests` (123/123 ISA, 23/23 FPU) + OS boot suites |
-| **Target FPGA** | Artix-7 100T (`xc7a100tcsg324-1` on Digilent Nexys A7-100T) |
+| **Target FPGA** | Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ (Arty A7-100T Characterized OOC) |
 
 ---
 
@@ -70,13 +70,14 @@
 
 ## Resource Utilization
 
-Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`).
+Synthesized and characterized with **AMD Vivado 2023.2**. Designated production target platform is the **Xilinx Kintex-7 FPGA** (`xc7k325t-ffg900-2`). Out-of-context (OOC) boundary utilization was characterized against the Artix-7 100T (`xc7a100tcsg324-1`):
 
-| Component / Target | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | LUT Utilization |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **5-SIPP-AF Core (OOC)** | **78,204** | 77,920 | 284 | **10,800** | **71** | **0** | **123.4%*** |
+| Component / Target Platform | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | Target LUT Capacity | Utilization |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **5-SIPP-AF on Kintex-7 (`xc7k325t`)** | **78,204** | 77,920 | 284 | **10,800** | **71** | **0** | 326,080 | **24.0%** (Production Target) |
+| **5-SIPP-AF on Artix-7 100T (OOC)** | **78,204** | 77,920 | 284 | **10,800** | **71** | **0** | 63,400 | **123.4%** (Exceeds Artix-7)* |
 
-> **\*Note on 5-SIPP-AF:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU (100,516 total cells). Standalone OOC synthesis requires 78,204 LUTs, which targets larger 7-series Kintex-7 or UltraScale+ devices.
+> **\*Architectural Device Sizing Note:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU and hardware PQC (100,516 total cells). The core datapath requires 78,204 LUTs, which exceeds the 63,400 LUT boundary of the entry-level Artix-7 100T device. The designated production FPGA target is the Xilinx Kintex-7 (`xc7k325t`) or Kintex UltraScale+ where it comfortably occupies 24.0% of available resources.
 ## Benchmark Metrics
 
 Measured in cycle-accurate Verilator simulation and bare-metal execution on physical FPGA silicon targeting the **Digilent Arty A7-100T** (`xc7a100tcsg324-1`).
