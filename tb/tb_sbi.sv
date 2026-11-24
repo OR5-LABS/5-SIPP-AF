@@ -67,18 +67,18 @@ module tb_sbi;
   // ---- Expected transcript ----
   // Full expected UART byte stream for the happy path:
   //   "OR5 S-mode OS up\n" then "tick\n"
-  localparam int EXP_LEN = 25;    // 20 + 5
+  localparam int EXP_LEN = 22;    // 17 + 5
   byte exp_bytes [0:EXP_LEN-1];
   initial begin
     // "OR5 S-mode OS up\n"
-    exp_bytes[ 0]="A"; exp_bytes[ 1]="s"; exp_bytes[ 2]="t"; exp_bytes[ 3]="r";
-    exp_bytes[ 4]="a"; exp_bytes[ 5]="V"; exp_bytes[ 6]=" "; exp_bytes[ 7]="S";
-    exp_bytes[ 8]="-"; exp_bytes[ 9]="m"; exp_bytes[10]="o"; exp_bytes[11]="d";
-    exp_bytes[12]="e"; exp_bytes[13]=" "; exp_bytes[14]="O"; exp_bytes[15]="S";
-    exp_bytes[16]=" "; exp_bytes[17]="u"; exp_bytes[18]="p"; exp_bytes[19]=8'h0A;
+    exp_bytes[ 0]="O"; exp_bytes[ 1]="R"; exp_bytes[ 2]="5"; exp_bytes[ 3]=" ";
+    exp_bytes[ 4]="S"; exp_bytes[ 5]="-"; exp_bytes[ 6]="m"; exp_bytes[ 7]="o";
+    exp_bytes[ 8]="d"; exp_bytes[ 9]="e"; exp_bytes[10]=" "; exp_bytes[11]="O";
+    exp_bytes[12]="S"; exp_bytes[13]=" "; exp_bytes[14]="u"; exp_bytes[15]="p";
+    exp_bytes[16]=8'h0A;
     // "tick\n"
-    exp_bytes[20]="t"; exp_bytes[21]="i"; exp_bytes[22]="c"; exp_bytes[23]="k";
-    exp_bytes[24]=8'h0A;
+    exp_bytes[17]="t"; exp_bytes[18]="i"; exp_bytes[19]="c"; exp_bytes[20]="k";
+    exp_bytes[21]=8'h0A;
   end
 
   // ---- UART monitor: capture bytes written to the TX register ----
