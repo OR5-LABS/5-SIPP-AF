@@ -34,6 +34,7 @@ echo "Compiling Dhrystone for 5-SIPP-AF (${RUNS} runs)..."
     dhry_1.c \
     dhry_2.c \
     dhry_port.c \
+    ee_printf.c \
     -lgcc \
     -o dhrystone.elf
 
