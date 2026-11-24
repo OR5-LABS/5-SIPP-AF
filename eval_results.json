@@ -1,0 +1,106 @@
+{
+  "core": "5-SIPP-AF",
+  "description": "64-bit application-class SoC with RV64GC core, Sv39 MMU, hardware FPU, and hardware security",
+  "verification_status": "PASS",
+  "regression": {
+    "all_passed": true,
+    "targets": [
+      {
+        "target": "build.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_fp.sh",
+        "exit_code": 0,
+        "pass_lines": 14,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_fpu_units.sh",
+        "exit_code": 0,
+        "pass_lines": 3,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_isa.sh",
+        "exit_code": 0,
+        "pass_lines": 123,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_protokernel.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_sbi.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      },
+      {
+        "target": "run_smp.sh",
+        "exit_code": 0,
+        "pass_lines": 1,
+        "fail_lines": 0,
+        "verdict": "PASS"
+      }
+    ]
+  },
+  "coremark": {
+    "iterations": 10,
+    "total_cycles": 4945561,
+    "tohost_cycle": 4995911,
+    "cycles_per_iteration": 494556,
+    "coremark_per_mhz": 2.02,
+    "retired_instructions": 3147299,
+    "cpi": 1.57136,
+    "ipc": 0.63639,
+    "crc_valid": true,
+    "seedcrc": "0xe9f5",
+    "final_crc": "0xfcaf",
+    "status": "PASS"
+  },
+  "dhrystone": {
+    "runs": 1000,
+    "total_cycles": 503063,
+    "tohost_cycle": 558145,
+    "dhrystones_per_sec": 99391,
+    "dmips": 56.568,
+    "dmips_per_mhz": 1.130,
+    "retired_instructions": 272031,
+    "cpi": 1.84928,
+    "ipc": 0.54075,
+    "status": "PASS"
+  },
+  "isa": {
+    "total_tests": 126,
+    "executed": 123,
+    "passed": 123,
+    "failed": 0,
+    "skipped_count": 3,
+    "skipped_tests": [
+      {
+        "test": "rv64si/dirty",
+        "reason": "Needs mstatus.MPRV (not implemented, read-only 0) and the test image at DRAM_BASE 0x80000000; 5-SIPP-AF executes from IRAM at 0x0"
+      },
+      {
+        "test": "rv64si/icache-alias",
+        "reason": "Needs the test image at DRAM_BASE 0x80000000: it remaps virtual pages 0x0/0x1000, which overlap this image linked at 0x0"
+      },
+      {
+        "test": "rv64ui/ma_data",
+        "reason": "Core raises address-misaligned trap rather than transparent hardware realignment"
+      }
+    ]
+  }
+}
