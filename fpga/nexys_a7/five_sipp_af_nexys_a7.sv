@@ -2,7 +2,7 @@
 // five_sipp_af_nexys_a7.sv — Top wrapper for Digilent Nexys A7-100T running the
 // 5-SIPP-AF RV64IMAC SoC.
 //
-// Pin map identical to vajra_nexys_a7.xdc (CLK100=E3, BTNC=N17, SW[15:0],
+// Pin map identical to five_sipp_es_nexys_a7.xdc (CLK100=E3, BTNC=N17, SW[15:0],
 // LED[15:0], UART_TXD_IN=C4, UART_RXD_OUT=D4).
 //
 // 5-SIPP-AF is RV64, so the tohost word is 64 bits. LED[15:8] reflect the

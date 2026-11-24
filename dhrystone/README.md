@@ -20,7 +20,7 @@ The benchmark is compiled for a 32-bit RISC-V target with the `IM` extensions (I
 Three-SIPP-ES achieves a score of **1.51 DMIPS/MHz** in simulation.
 
 ### Simulation
-- **Environment**: Verilator testbench (`tb_brahmastra`)
+- **Environment**: Verilator testbench (`tb_five_sipp_af`)
 - **Execution**: 10,000 iterations (default) / 1,000 iterations (quick test)
 - **DMIPS**: 75.48 (at 50 MHz)
 - **DMIPS/MHz**: 1.509
@@ -47,7 +47,7 @@ dhrystone/
 ## Simulation flow
 
 The simulation script compiles the firmware and runs it through the Verilator
-`tb_brahmastra` model in one command. Results are printed to stdout.
+`tb_five_sipp_af` model in one command. Results are printed to stdout.
 
 ### Quick start
 

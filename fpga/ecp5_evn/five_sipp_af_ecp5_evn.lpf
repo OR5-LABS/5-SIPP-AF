@@ -1,6 +1,6 @@
 # ============================================================================
 # five_sipp_af_ecp5_evn.lpf — Lattice ECP5-5G EVN constraints for 5-SIPP-AF.
-# Mirror of vajra_ecp5_evn.lpf.
+# Mirror of five_sipp_es_ecp5_evn.lpf.
 # ============================================================================
 
 LOCATE COMP "CLK12"     SITE "A10";

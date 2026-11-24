@@ -1,6 +1,6 @@
 # =============================================================================
 # five_sipp_af_nexys_a7.tcl — Vivado batch script (5-SIPP-AF on Nexys A7-100T).
-# Same shape as vajra_nexys_a7.tcl.
+# Same shape as five_sipp_es_nexys_a7.tcl.
 # =============================================================================
 
 if {[llength $argv] != 2} {

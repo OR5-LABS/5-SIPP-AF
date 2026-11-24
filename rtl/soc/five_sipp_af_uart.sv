@@ -1,5 +1,5 @@
 // ============================================================================
-// five_sipp_af_uart.sv  --  Synthesizable 8-N-1 UART (port of vajra_uart with 64-bit
+// five_sipp_af_uart.sv  --  Synthesizable 8-N-1 UART (port of three_sipp_esr_uart with 64-bit
 // data bus pad-through).  Backward-compatible register map; FPGA-ready.
 //
 // Register map (byte offsets):

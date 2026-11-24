@@ -20,7 +20,7 @@ The benchmark is compiled for a 32-bit RISC-V target with the `IM` extensions (I
 Three-SIPP-ES achieves a score of **2.68 CoreMark/MHz** in simulation.
 
 ### Simulation
-- **Environment**: Verilator testbench (`tb_brahmastra`)
+- **Environment**: Verilator testbench (`tb_five_sipp_af`)
 - **Execution**: 10 iterations (fast) / 1000 iterations (standard)
 - **Cycles per Iteration**: ~372,523 cycles
 - **CoreMark/MHz**: 2.68
