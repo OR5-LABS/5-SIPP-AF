@@ -70,17 +70,13 @@
 
 ## Resource Utilization
 
-Synthesized and implemented targeting the **Xilinx Artix-7 100T** FPGA (`xc7a100tcsg324-1`) on the Digilent Nexys A7-100T development board.
+Synthesized and implemented with **AMD Vivado** targeting the **Digilent Arty A7-100T** FPGA (`xc7a100tcsg324-1`).
 
-| Configuration / Module | Slice LUTs | Registers (FF) | DSP48E1 | BRAM (36Kb) | Target Platform |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Core (RV64IMAC + Sv39 MMU + M/S/U + PMP) | ~7,400 | ~2,600 | 4 | 0 | Nexys A7-100T |
-| Hardware FPU (IEEE 754-2008 Single/Double) | ~2,800 | ~1,200 | 0 | 0 | Nexys A7-100T |
-| Crypto Accelerators (Keccak-f[1600] + NTT + TRNG) | ~2,400 | ~1,600 | 0 | 4 | Nexys A7-100T |
-| Full SoC (Core + FPU + MMU + Caches + Peripherals + 128KB BRAM) | ~12,600 | ~5,400 | 4 | 32 | Nexys A7-100T |
+| Component / Target | Slice LUTs | Logic LUTs | Memory LUTs | Registers (FF) | DSP48E1 | Block RAM | LUT Utilization |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **5-SIPP-AF Core (OOC)** | **78,204** | 77,920 | 284 | **10,800** | **71** | **0** | **123.4%*** |
 
----
-
+> **\*Note on 5-SIPP-AF:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU (100,516 total cells). Standalone OOC synthesis requires 78,204 LUTs, which targets larger 7-series Kintex-7 or UltraScale+ devices.
 ## Benchmark Metrics
 
 Measured in cycle-accurate Verilator bare-metal simulation compiled with `riscv64-unknown-elf-gcc -O2 -march=rv64imac_zicsr -mabi=lp64 -mcmodel=medany`.
