@@ -101,11 +101,11 @@ up before tape-out.
 | `five_sipp_af_div.sv` | 163, 179, 180 | BLKSEQ | Blocking `=` in `always_ff` (intentional staging tmps; should hoist to `always_comb`) |
 | `five_sipp_af_clint.sv` | 35 | MULTIDRIVEN | `mtime` written by two processes |
 | `five_sipp_af_plic.sv` | 86 | MULTIDRIVEN | Loop var `j` used across two always blocks |
-| `vajra_csr.sv` | 156, 163 | MULTIDRIVEN | `mip_comb` has two drivers — same signal assigned in two `always_comb` blocks |
-| `vajra_alu.sv` | 26 | WIDTHTRUNC | 65-bit MULS truncated to 64 — expected for low-half mul |
-| `vajra_plic.sv` | 69, 141 | WIDTHTRUNC | Bit extraction `addr[7:2]` from 6-bit field, but array indexed 4-bit |
-| `vajra_csr.sv` | 268, 285, 290 | WIDTHEXPAND | Width mismatches in mideleg index + tvec_out + stvec_base ADD |
-| `vajra_soc.sv` | 102 | PINCONNECTEMPTY | DRAM port A's `a_rdata` left unconnected — should be explicitly tied |
+| `five_sipp_es_csr.sv` | 156, 163 | MULTIDRIVEN | `mip_comb` has two drivers — same signal assigned in two `always_comb` blocks |
+| `five_sipp_es_alu.sv` | 26 | WIDTHTRUNC | 65-bit MULS truncated to 64 — expected for low-half mul |
+| `five_sipp_es_plic.sv` | 69, 141 | WIDTHTRUNC | Bit extraction `addr[7:2]` from 6-bit field, but array indexed 4-bit |
+| `five_sipp_es_csr.sv` | 268, 285, 290 | WIDTHEXPAND | Width mismatches in mideleg index + tvec_out + stvec_base ADD |
+| `five_sipp_es_soc.sv` | 102 | PINCONNECTEMPTY | DRAM port A's `a_rdata` left unconnected — should be explicitly tied |
 
 ## What's still missing for tape-out
 

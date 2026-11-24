@@ -10,7 +10,7 @@
 # Reset PC = 0x0 (Five-SIPP-AF RESET_ADDR).  All code is fetched from IRAM (<64KB),
 # page tables + stack + .bss live in DRAM at 0x80000000.
 #
-# Memory map (from trishul_soc.sv):
+# Memory map (from five_sipp_af_soc.sv):
 #   UART_TX        0x10000000   (write byte; read bit0 = tx_busy)
 #   CLINT_MTIMECMP 0x02004000
 #   CLINT_MTIME    0x0200BFF8
