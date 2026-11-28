@@ -19,7 +19,7 @@ if [ ! -f build/fpu/tb_ds ] || [ -n "$(find tests/fpu/ rtl/core/five_sipp_af_fdi
 fi
 
 if [ ! -f build/fpu/tb_mul ] || [ -n "$(find tests/fpu/ shared/fpu/ rtl/core/five_sipp_af_fpu_dp.sv -newer build/fpu/tb_mul 2>/dev/null)" ]; then
-  verilator --binary -j 0 -Wno-fatal shared/fpu/rtl/nandaka_fpu.sv rtl/core/five_sipp_af_fpu_dp.sv tests/fpu/tb_mul.sv --top-module tb_mul -Mdir build/fpu/sim_mul -o tb_mul >/dev/null 2>&1
+  verilator --binary -j 0 -Wno-fatal shared/fpu/rtl/five_sipp_af_sp_fpu.sv rtl/core/five_sipp_af_fpu_dp.sv tests/fpu/tb_mul.sv --top-module tb_mul -Mdir build/fpu/sim_mul -o tb_mul >/dev/null 2>&1
   cp build/fpu/sim_mul/tb_mul build/fpu/tb_mul
 fi
 

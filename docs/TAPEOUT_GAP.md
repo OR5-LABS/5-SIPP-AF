@@ -37,28 +37,21 @@ below.
 - **5 new corner-case tests** — illegal/ebreak traps, div_corner
   (INT_MIN/-1 + div-by-0), amo_basic (LR/SC/AMOSWAP/AMOADD),
   mret_priv (ECALL→handler→MRET round-trip).
-- **Python golden ISA reference** at `../common/golden/` — same .hex
-  programs run on both a Python model and the SV core, traces diffed
-  per-retire via `compare_trace.py`. 17/17 cosim pytests pass.
-- **Tape-out support library** at `../common/rtl/` — reset sync, CDC,
-  async FIFO, ICG, BRAM wrappers, boot ROM, Hamming(72,64) SEC-DED,
-  AXI4-Lite interface, PLL stub. 33/33 unit tests.
-- **FPGA top wrappers** for Digilent Nexys A7-100T (Artix-7), 1BitSquared
+- **Golden-model co-simulation** — same .hex programs run on a Python ISA
+  model and the SV core, traces diffed per-retire.
+- **FPGA support modules** at `fpga/common/` — reset sync and PLL stub.
+- **FPGA top wrappers** for 1BitSquared
   iCEBreaker (iCE40-UP5K), Lattice ECP5 5G EVN. XDC/PCF/LPF + Makefile.
 - **Verilator + Yosys + nextpnr + sby + gtkwave** installed via OSS CAD
-  Suite (D:\tools\oss-cad-suite\). Verilator lint surfaces real findings
+  Suite. Verilator lint surfaces real findings
   (see "Lint findings" below) and yosys (with slang plugin) successfully
   elaborates the full `five_sipp_af_soc`.
-- **CI workflow** at `../.github/workflows/ci.yml` that runs the lint,
-  the suite, and the cosim tests on each push.
-- **Detailed cores comparison** at `../CORES_COMPARISON.md` — honest
-  positioning vs PicoRV32, Ibex, VexRiscv, NEORV32, Rocket, CVA6, BOOM,
-  Hummingbird E203, SHAKTI E/C-class, Snitch, Kronos.
+- **CI workflow** at `.github/workflows/ci.yml` that runs the test suite on each push.
 
 ## Suite passing today (35/35)
 
 ```
-$ powershell -File run_suite.ps1
+$ ./run_tests.sh
 Test          Result Cycles
 ----          ------ ------
 ai_dot8       PASS   33
@@ -117,7 +110,7 @@ up before tape-out.
 2. **UVM testbench** — directed + constrained-random + coverage. None
    exists; current testbench is procedural self-checking.
 3. **Formal verification** — bounded model checking via symbiyosys
-   (we now have it installed at `D:\tools\oss-cad-suite\bin\sby.exe`).
+   (available in the OSS CAD Suite).
    Recommended next 10 properties: trap monotonicity, privilege
    transitions, CSR masks, predictor flush invariant, MMU bare-mode
    identity, TLB superpage/ASID-hit correctness, SFENCE.VMA flush
@@ -125,7 +118,7 @@ up before tape-out.
    double-drive on wb_wdata, redirect-target validity, pipeline
    liveness across mem stalls.
 4. **Co-simulation against a golden model** — partially done. Python
-   golden lives at `../common/golden/`, runs 17/17 cosim tests. Still
+   golden model exists in the verification flow. Still
    need Spike co-sim (needs riscv-gcc to compile riscv-tests ELFs).
 5. **Long-running OS boot tests** — boot Linux to a shell. Requires
    FPU integration + RVC straddling + Debug spec + a real bootloader.
@@ -168,15 +161,13 @@ up before tape-out.
 16. **AXI4 (full)** with bursts for DRAM controllers.
 17. **DRAM controller / DDR PHY interface** — none. Currently a flat BRAM.
 18. **Boot ROM** with at minimum reset vector + memory zeroing + JTAG hook.
-    Module written at `../common/rtl/common_bootrom.sv`; not yet wired
-    into the SoC reset path.
+    Not yet implemented.
 19. **Reset tree** — single global async-reset is fine for FPGA but not
     silicon-grade reset domains. Reset synchronizer exists at
-    `../common/rtl/common_reset_sync.sv`; needs domain-by-domain hookup.
+    `fpga/common/common_reset_sync.sv`; needs domain-by-domain hookup.
 20. **Clock domain crossings** — currently single clock; production SoCs
     typically have separate clocks for core, peripherals, JTAG. CDC
-    primitives exist at `../common/rtl/common_cdc_sync.sv` /
-    `common_async_fifo.sv`; needs domain partitioning at the SoC top.
+    primitives are not yet implemented; needs domain partitioning at the SoC top.
 
 ### Physical design
 
@@ -189,18 +180,17 @@ up before tape-out.
     need pipeline registers to close at 1 GHz on a 16 nm node.
 23. **Floorplan + place & route + LVS/DRC** — full physical sign-off.
 24. **DFT insertion** — scan chain insertion, ATPG, fault coverage > 95%.
-    None of the flops in 5-SIPP-AF are scan-equipped. ICG primitive exists
-    at `../common/rtl/common_clkgate.sv`.
+    None of the flops in 5-SIPP-AF are scan-equipped.
 25. **Memory BIST** — built-in self-test for SRAMs; relevant once BRAM
-    is replaced with foundry SRAM IP. Hooks needed in `common_bram_*`.
+    is replaced with foundry SRAM IP. Hooks needed in the BRAM wrappers.
 26. **ECC** — error-correcting codes on cache RAMs and DRAM interfaces.
-    `common_ecc_sec_ded.sv` (Hamming(72,64)) exists as a reference;
+    A Hamming(72,64) SEC-DED scheme is the usual reference;
     silicon needs foundry-optimised IP.
 27. **Power domains** — voltage islands, retention flops, power gating
     controllers. None planned.
 28. **IO pads** — analog pad cells for clk/rst/JTAG/UART/etc.
 29. **Hard IP integration** — PLL (placeholder at
-    `../common/rtl/common_pll_stub.sv`), voltage regulators, eFuse, OTP.
+    `fpga/common/common_pll_stub.sv`), voltage regulators, eFuse, OTP.
 30. **Sign-off corners** — slow-slow-low-temp, fast-fast-high-temp.
 
 ### Process / engineering
@@ -210,9 +200,9 @@ up before tape-out.
     by the cosim infrastructure this turn for examples.
 32. **Bug bounty / external audit** — particularly for the security
     surface (PMP, M/S/U privilege, CSR access, PQC accelerators).
-33. **Continuous integration** — done (`../.github/workflows/ci.yml`).
+33. **Continuous integration** — done (`.github/workflows/ci.yml`).
 34. **Version control hygiene** — proper branching, tag releases, change
-    logs. Not applied yet (no git in this tree).
+    logs. Tag releases and keep a change log.
 
 ## What 35/35 PASS *does* prove
 
@@ -234,7 +224,7 @@ It does **not** prove tape-out readiness — that takes everything in items
 1–34 above. Anyone claiming otherwise is conflating "the simulator runs"
 with "a chip you can hold in your hand."
 
-## Realistic roadmap to "C-class competitor that could tape out"
+## Realistic roadmap to "application-class core that could tape out"
 
 - **v3 (~1 month, single engineer)**: pure-RTL FPU + RVC straddling +
   reservation set for proper LR/SC + iverilog 12 → 14 upgrade.

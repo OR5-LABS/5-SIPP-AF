@@ -1,7 +1,7 @@
 // ============================================================================
 // five_sipp_af_fdivsqrt_dp.sv — ITERATIVE (multi-cycle) double-precision FDIV.D /
 // FSQRT.D.  Digit-serial, start/busy/done handshake, so it synthesizes cleanly.
-// Ported from MIST-FE's golden single-precision nandaka_fdivsqrt (23-bit) to
+// Ported from MIST-FE's golden single-precision mist_fe_fdivsqrt (23-bit) to
 // binary64 (52-bit): significand 24->53, quotient window 28->57, divide ~109
 // cycles, sqrt ~56 iterations.  Round-to-nearest-even + all 5 RISC-V modes;
 // subnormal result -> flush-to-zero (FTZ).  flags = {NV,DZ,OF,UF,NX}.

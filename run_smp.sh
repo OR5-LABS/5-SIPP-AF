@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 PYTHON="${PYTHON:-python3}"
 mkdir -p sim programs/build
 
-CORE="rtl/core/five_sipp_af_pkg.sv rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_dcmp.sv rtl/core/five_sipp_af_fpu_cvt.sv rtl/core/five_sipp_af_fpu_f2f.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fdivsqrt_dp.sv shared/fpu/rtl/nandaka_fpu.sv shared/fpu/rtl/nandaka_fdivsqrt.sv rtl/core/five_sipp_af_alu.sv \
+CORE="rtl/core/five_sipp_af_pkg.sv rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_dcmp.sv rtl/core/five_sipp_af_fpu_cvt.sv rtl/core/five_sipp_af_fpu_f2f.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fdivsqrt_dp.sv shared/fpu/rtl/five_sipp_af_sp_fpu.sv shared/fpu/rtl/five_sipp_af_sp_fdivsqrt.sv rtl/core/five_sipp_af_alu.sv \
   rtl/core/five_sipp_af_regfile.sv rtl/core/five_sipp_af_fregfile.sv rtl/core/five_sipp_af_decode.sv \
   rtl/core/five_sipp_af_compress.sv rtl/core/five_sipp_af_hazard.sv rtl/core/five_sipp_af_pmp.sv \
   rtl/core/five_sipp_af_csr.sv rtl/core/five_sipp_af_bpred.sv rtl/core/five_sipp_af_div.sv \

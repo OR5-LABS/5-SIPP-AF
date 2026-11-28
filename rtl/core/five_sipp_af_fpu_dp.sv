@@ -7,7 +7,7 @@
 // real RTL (no reals, no $-system functions) and is verified bit-exact against
 // hand/Python-computed IEEE-754 golden vectors (tb/tb_fpu_dp.sv).
 //
-// Ported from MIST-FE's single-precision nandaka_fpu.sv (23-bit mantissa / 8-bit
+// Ported from MIST-FE's single-precision mist_fe_fpu.sv (23-bit mantissa / 8-bit
 // exp / bias 127) to binary64 (52-bit mantissa / 11-bit exp / bias 1023).
 // Handles zero / inf / NaN inputs.  Result underflow uses flush-to-zero (FTZ);
 // full subnormal-result generation is a follow-on.  flags = {NV,DZ,OF,UF,NX}.

@@ -10,7 +10,7 @@ Usage from the testbench:
     vvp tb_five_sipp_af +IMEM=programs/build/<name>.hex
     vvp tb_five_sipp_af +IMEM=programs/build/<name>.hex +TRACE=1   (debug)
 
-A driver script (run_suite.ps1) runs every .hex and tabulates results.
+A driver script (run_tests.sh) runs every test and tabulates results.
 """
 
 from pathlib import Path

@@ -23,6 +23,15 @@
 ../../rtl/soc/five_sipp_af_trng.sv
 ../../rtl/soc/five_sipp_af_uart.sv
 ../../rtl/soc/five_sipp_af_soc.sv
-../../../../common/rtl/common_reset_sync.sv
-../../../../common/rtl/common_pll_stub.sv
+../common/common_reset_sync.sv
+../common/common_pll_stub.sv
+../../rtl/core/five_sipp_af_fdivsqrt_dp.sv
+../../rtl/core/five_sipp_af_fpu_cvt.sv
+../../rtl/core/five_sipp_af_fpu_dcmp.sv
+../../rtl/core/five_sipp_af_fpu_dp.sv
+../../rtl/core/five_sipp_af_fpu_f2f.sv
+../../rtl/core/five_sipp_af_fpu_fma.sv
+../../rtl/core/five_sipp_af_fregfile.sv
+../../shared/fpu/rtl/five_sipp_af_sp_fdivsqrt.sv
+../../shared/fpu/rtl/five_sipp_af_sp_fpu.sv
 five_sipp_af_ecp5_evn.sv

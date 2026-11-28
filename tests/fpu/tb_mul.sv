@@ -1,7 +1,7 @@
 module tb_mul;
-  import nandaka_fpu_pkg::*; import five_sipp_af_fpu_dp_pkg::*;
+  import five_sipp_af_sp_fpu_pkg::*; import five_sipp_af_fpu_dp_pkg::*;
   logic [31:0] sa, sb, sy; logic [4:0] sf; logic [63:0] da, db, dy; logic [4:0] df;
-  nandaka_fpu #(.DIVSQRT(0)) u_s(.op(fpu_op_e'(5'd2)), .rm(3'd0), .a(sa), .b(sb), .c(32'h0), .y(sy), .flags(sf));
+  five_sipp_af_sp_fpu #(.DIVSQRT(0)) u_s(.op(fpu_op_e'(5'd2)), .rm(3'd0), .a(sa), .b(sb), .c(32'h0), .y(sy), .flags(sf));
   five_sipp_af_fpu_dp u_d(.op(dp_op_e'(2'd2)), .rm(3'd0), .a(da), .b(db), .y(dy), .flags(df));
   integer fd, n, es=0, ed=0, cs=0, cd=0, nx; reg [7:0] t; reg [63:0] x, y2, ey;
   initial begin

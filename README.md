@@ -141,7 +141,7 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 │   ├── five_sipp_af_keccak.sv  Keccak-f[1600] crypto accelerator
 │   ├── five_sipp_af_ntt.sv     NTT lattice cryptography accelerator
 │   └── five_sipp_af_trng.sv    true random number generator entropy block
-├── shared/                     shared FPU modules (nandaka_fpu, nandaka_fdivsqrt)
+├── shared/                     shared FPU modules (five_sipp_af_sp_fpu, five_sipp_af_sp_fdivsqrt)
 ├── tb/                         testbenches (SoC, FPU units, proto-kernel, SBI, SMP)
 ├── fpga/                       FPGA synthesis files & board constraints
 └── tests/                      directed tests & expected golden outputs

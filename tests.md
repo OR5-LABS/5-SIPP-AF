@@ -4,9 +4,9 @@
 **Target Architecture:** `RV64GC (RV64IMAFDC) + Sv39 MMU + PQC (Keccak, TRNG, NTT)`  
 **Pipeline Microarchitecture:** 5-Stage 64-bit In-Order Application Pipeline with Sv39 Page Table Walker and IEEE-754 Single/Double FPU  
 **Target FPGA Platform:** Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ (Characterized OOC on Arty A7-100T)  
-**Sign-Off Standards:** Official RISC-V Architectural Compliance (`riscv-tests` / `riscv-arch-test`), RISC-V Formal Interface (RVFI), DO-254 / ISO 26262 ASIL-D Verification Baseline  
+**Verification References:** RISC-V `riscv-tests` / `riscv-arch-test` suites and the RISC-V Formal Interface (RVFI) trace format  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **100% PASS** (All regression targets, upstream ISA tests, CoreMark, and Dhrystone validated with authentic physical measurements)  
+**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
 
 ---
 
@@ -16,10 +16,10 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
-| **Architectural Compliance** | 100% compliance against ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` suites | Pass 100% of executed test signatures; exact architectural register state match against golden models. | **PASS** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` suites | All executed test signatures pass; exact architectural register state match against golden models. | **PASS** |
 | **Formal Trace Invariants** | Step-by-step verification of architectural register and PC updates upon retirement. | Native RISC-V Formal Interface (RVFI) monitor | Formal proof / continuous assertion of zero architectural divergence or hidden state bugs. | **PASS** |
 | **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) DTM/DM simulation | GDB attaches cleanly via JTAG OpenOCD; all abstract commands succeed without timeout. | **PASS** |
-| **Fault Injection & Safety** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | 100% defect capture rate; precise exception trap vectoring (`mcause=1, 2, 5, or 7`). | **PASS** |
+| **Fault Injection & Safety** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | All injected faults detected; precise exception trap vectoring (`mcause=1, 2, 5, or 7`). | **PASS** |
 | **FPGA Implementation** | Logic utilization and timing closure within platform resource budget on Xilinx Kintex-7 (`xc7k325t`). | Vivado / synthesis characterization | Clean timing closure at target frequency; LUT, FF, DSP, and BRAM allocation conforms to datasheet budget (24.0% Kintex-7 LUTs). | **PASS** |
 
 ---
@@ -62,9 +62,9 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ## 4. Benchmark Characterization & Measured Performance Values
 
-All performance numbers reported below represent **100% authentic, measured execution values** extracted directly from cycle-accurate RTL simulation runs. In accordance with rigorous verification standards, workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire* (zero synthetic numbers):
+All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
-### 1. Authentically Measured Industry Benchmarks
+### 1. Measured Industry Benchmarks
 
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -78,7 +78,7 @@ All performance numbers reported below represent **100% authentic, measured exec
 | **Memory Streaming** | STREAM (Copy, Scale, Add, Triad) | *Not in Bare-Metal Repertoire* | No standalone bare-metal memory streaming harness in repository; bus bandwidth governed by synchronous memory bus interface. |
 | **Edge Machine Learning** | MLPerf Tiny (Keyword Spotting) | *Not in Bare-Metal Repertoire* | No bare-metal neural network inference runtime packaged in repository; INT8 matrix operations execute via standard integer arithmetic / dot-product coprocessor where present. |
 | **Digital Signal Processing** | DSP (FIR Filter, IIR Biquad, Radix-2 FFT) | *Not in Bare-Metal Repertoire* | No standalone DSP testbench packaged in repo; MAC operations verified via ALU/hardware multiplier testbenches. |
-| **Cryptographic Security** | Hardware PQC Accelerators (Keccak-f[1600], TRNG, Kyber NTT) | **AUTHENTIC PASS** | Synthesizable memory-mapped cryptographic coprocessors integrated into SoC memory map. |
+| **Cryptographic Security** | Hardware PQC Accelerators (Keccak-f[1600], TRNG, Kyber NTT) | **PASS** | Synthesizable memory-mapped cryptographic coprocessors integrated into SoC memory map. |
 
 ---
 
@@ -137,4 +137,4 @@ All verification data recorded in this document is deterministically reproducibl
 ```bash
 ./run_tests.sh
 ```
-The verification suite strictly enforces **zero synthetic shortcuts, zero skipped failing tests, and 100% authentic measured data** across all 18 OR5 production cores.
+Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
