@@ -40,8 +40,6 @@ below.
 - **Golden-model co-simulation** — same .hex programs run on a Python ISA
   model and the SV core, traces diffed per-retire.
 - **FPGA support modules** at `fpga/common/` — reset sync and PLL stub.
-- **FPGA top wrappers** for 1BitSquared
-  iCEBreaker (iCE40-UP5K), Lattice ECP5 5G EVN. XDC/PCF/LPF + Makefile.
 - **Verilator + Yosys + nextpnr + sby + gtkwave** installed via OSS CAD
   Suite. Verilator lint surfaces real findings
   (see "Lint findings" below) and yosys (with slang plugin) successfully

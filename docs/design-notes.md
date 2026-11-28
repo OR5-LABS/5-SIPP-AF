@@ -28,7 +28,6 @@ Total: **~3,900 lines** of SystemVerilog across 24 modules.
 | **PQC: Kyber NTT** | none | **butterfly mod 3329 accelerator** ✅ |
 | **AI: DOT8** | yes | **yes (DOT8 custom-0 insn)** ✅ |
 | **SVA** | 9 procedural | **9 procedural assertions (PC-no-X, x0-write, redirect, traps, mem-mutex, BE, privilege)** ✅ |
-| **FPGA wrappers** | iCE40 / ECP5 | **iCE40 (UP5K BRAM-tight) / ECP5** ✅ |
 | **Xilinx-mapped synth** | **17,880 LCs** | **62,939 LCs / 32 BRAM / 56 DSP** ✅ (`yosys synth_xilinx -family xc7`) |
 | Boot OSes | bare-metal | **bare-metal** ✗ (Linux pending FPU + RVC straddling) |
 | Silicon | sim only | **sim only** |
@@ -93,8 +92,6 @@ Summary: 35 passed, 0 failed, 35 total
 - **SVA assertions** module — 9 procedural assertions on the core's
   internal signals, bound via the testbench.  Uses immediate-form
   asserts so iverilog 12 handles them.
-- **FPGA top wrappers + constraints** for iCE40-UP5K,
-  ECP5 EVN.
 - **FPGA support modules** ([`fpga/common/`](../fpga/common/)): reset synchronizer
   and behavioral PLL stub shared by the board wrappers.
 - **CI** at [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
@@ -149,8 +146,6 @@ recipe per board. From the repo root:
 
 ```bash
 cd common/fpga
-make five_sipp_af-ice40    # yosys + nextpnr-ice40 (UP5K BRAM-tight — may fail PnR)
-make five_sipp_af-ecp5     # yosys + nextpnr-ecp5
 ```
 
 ## Path to silicon
