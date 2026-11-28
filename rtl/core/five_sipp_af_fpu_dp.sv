@@ -9,8 +9,8 @@
 //
 // Ported from MIST-FE's single-precision mist_fe_fpu.sv (23-bit mantissa / 8-bit
 // exp / bias 127) to binary64 (52-bit mantissa / 11-bit exp / bias 1023).
-// Handles zero / inf / NaN inputs.  Result underflow uses flush-to-zero (FTZ);
-// full subnormal-result generation is a follow-on.  flags = {NV,DZ,OF,UF,NX}.
+// Handles zero / inf / NaN / subnormal inputs and subnormal results; tininess is
+// detected after rounding.  flags = {NV,DZ,OF,UF,NX}.
 // ============================================================================
 `ifndef FIVE_SIPP_AF_FPU_DP_SV
 `define FIVE_SIPP_AF_FPU_DP_SV
@@ -57,6 +57,63 @@ module five_sipp_af_fpu_dp
     endcase
   endfunction
 
+  // Round and pack a binary64 result (all five modes, subnormal results,
+  // tininess detected after rounding).  m = {sig53, guard, round, sticky} with
+  // m[55] the hidden bit; e = biased exponent of the hidden bit (may be <= 0
+  // for a subnormal result or >= 2047 for overflow).  m must be non-zero.
+  // Returns {OF, UF, NX, y[63:0]}.
+  function automatic logic [66:0] dp_round_pack(input logic [2:0] r, input logic sgn,
+                                               input logic signed [13:0] e,
+                                               input logic [55:0] m);
+    logic [55:0] sm;
+    logic        st, g, rest, lsb, ru, nx, ovf, tiny, c53;
+    logic [62:0] raw;
+    logic signed [13:0] sh;
+    logic [63:0] y;
+    begin
+      st = 1'b0; sm = m; sh = 14'sd0;
+      if (e <= 14'sd0) begin
+        sh = 14'sd1 - e;
+        if (sh >= 14'sd56) begin sm = 56'd0; st = 1'b1; end
+        else begin
+          sm = m >> sh[5:0];
+          st = |(m & ((56'd1 << sh[5:0]) - 56'd1));
+        end
+      end
+      g = sm[2]; rest = sm[1] | sm[0] | st; lsb = sm[3];
+      nx = g | rest;
+      case (r)
+        3'b001:  ru = 1'b0;
+        3'b010:  ru = sgn & nx;
+        3'b011:  ru = ~sgn & nx;
+        3'b100:  ru = g;
+        default: ru = g & (rest | lsb);
+      endcase
+      raw = (e <= 14'sd0) ? {11'd0, sm[54:3]} : {e[10:0], m[54:3]};
+      raw = raw + {62'd0, ru};
+      ovf = (e >= 14'sd2047) || ((e > 14'sd0) && (raw[62:52] == 11'h7FF));
+      // 53-bit rounding of the unbounded-exponent value carries to 2^-1022
+      case (r)
+        3'b001:  c53 = 1'b0;
+        3'b010:  c53 = sgn & (m[2] | m[1] | m[0]);
+        3'b011:  c53 = ~sgn & (m[2] | m[1] | m[0]);
+        3'b100:  c53 = m[2];
+        default: c53 = m[2] & (m[1] | m[0] | m[3]);
+      endcase
+      tiny = (e < 14'sd0) || ((e == 14'sd0) && !((&m[55:3]) && c53));
+      if (ovf) begin
+        case (r)
+          3'b001:  y = {sgn, 63'h7FEF_FFFF_FFFF_FFFF};
+          3'b010:  y = sgn  ? {1'b1, 63'h7FF0_0000_0000_0000} : {1'b0, 63'h7FEF_FFFF_FFFF_FFFF};
+          3'b011:  y = ~sgn ? {1'b0, 63'h7FF0_0000_0000_0000} : {1'b1, 63'h7FEF_FFFF_FFFF_FFFF};
+          default: y = {sgn, 63'h7FF0_0000_0000_0000};
+        endcase
+        dp_round_pack = {1'b1, 1'b0, 1'b1, y};
+      end else
+        dp_round_pack = {1'b0, tiny & nx, nx, sgn, raw};
+    end
+  endfunction
+
   // ---- unpack --------------------------------------------------------------
   wire        sa = a[63], sb = b[63];
   wire [10:0] ea = a[62:52], eb = b[62:52];
@@ -88,13 +145,14 @@ module five_sipp_af_fpu_dp
     logic [53:0]         rounded;
     logic                g, r, s, lsb, round_up;
     integer              p;
-    logic signed [12:0]  msb_pos, shamt_nat, maxsh, shamt;
+    logic signed [12:0]  msb_pos, shamt;
+    logic [66:0]         rp;
 
     add_res = 64'b0; add_fl = 5'b0;
     asw=0; eL=0; eS=0; ed=0; re=0; sigL=0; sigS=0; sgnL=0; sgnS=0; rsign=0;
     sgL=0; sgS=0; mask=0; sticky=0; sticky2=0; sum=0; norm=0; rounded=0;
     g=0; r=0; s=0; lsb=0; round_up=0;
-    p=0; msb_pos=0; shamt_nat=0; maxsh=0; shamt=0;
+    p=0; msb_pos=0; shamt=0; rp=0;
 
     if (a_nan|b_nan) begin add_res = QNAN; add_fl[4] = a_snan|b_snan; end
     else if (a_inf & b_inf) begin
@@ -135,22 +193,15 @@ module five_sipp_af_fpu_dp
           sticky2 = norm[0]; norm = norm >> 1; norm[0] = norm[0] | sticky2;
           re = re + 1;
         end else begin
-          // leading-zero normalize: bring msb up to bit 55 (LZC + barrel shift,
-          // clamped so re never drops below 1).
+          // leading-zero normalize: bring msb up to bit 55 (the exponent may
+          // drop to <= 0; dp_round_pack denormalizes exactly).
           for (p=0; p<56; p=p+1) if (norm[p]) msb_pos = p[12:0];
-          shamt_nat = 13'sd55 - msb_pos;
-          maxsh     = (re > 1) ? (re - 13'sd1) : 13'sd0;
-          shamt     = (shamt_nat <= maxsh) ? shamt_nat : maxsh;
+          shamt = 13'sd55 - msb_pos;
           norm = norm << shamt[5:0];
           re   = re - shamt;
         end
-        g = norm[2]; r = norm[1]; s = norm[0]; lsb = norm[3];
-        round_up = rnd_up(rm, rsign, g, r | s, lsb);
-        rounded  = {1'b0, norm[55:3]} + (round_up ? 54'd1 : 54'd0);
-        if (rounded[53]) begin re = re + 1; rounded = rounded >> 1; end
-        if (re >= EMAX)    begin add_res = ovf_inf(rm,rsign) ? {rsign,11'h7FF,52'b0} : {rsign,FMAX_MAG}; add_fl[2]=1'b1; add_fl[0]=1'b1; end
-        else if (re <= 0)  begin add_res = {rsign, 63'b0};        add_fl[1]=1'b1; add_fl[0]=1'b1; end
-        else begin         add_res = {rsign, re[10:0], rounded[51:0]}; add_fl[0] = g|r|s; end
+        rp = dp_round_pack(rm, rsign, {re[12], re}, norm[55:0]);
+        add_res = rp[63:0]; add_fl = {2'b0, rp[66], rp[65], rp[64]};
       end
     end
   end
@@ -161,11 +212,11 @@ module five_sipp_af_fpu_dp
   always_comb begin
     logic [105:0]       prod, n;      // 53 x 53 -> 106
     logic signed [12:0] e;
-    logic [53:0]        rnd;
-    logic               g, r, s, lsb, ru, sgn;
+    logic [66:0]        rp;
+    logic               sgn;
 
     mul_res = 64'b0; mul_fl = 5'b0;
-    prod=0; n=0; e=0; rnd=0; g=0; r=0; s=0; lsb=0; ru=0; sgn = sa^sb;
+    prod=0; n=0; e=0; rp=0; sgn = sa^sb;
 
     if (a_nan|b_nan) begin mul_res = QNAN; mul_fl[4] = a_snan|b_snan; end
     else if ((a_inf&b_zero)||(b_inf&a_zero)) begin mul_res = QNAN; mul_fl[4] = 1'b1; end
@@ -186,13 +237,8 @@ module five_sipp_af_fpu_dp
       end
       // now n[105] is the integer hidden bit; mantissa in n[104:53],
       // guard = n[52], round = n[51], sticky = |n[50:0].
-      g = n[52]; r = n[51]; s = |n[50:0]; lsb = n[53];
-      ru = rnd_up(rm, sgn, g, r | s, lsb);
-      rnd = {1'b0, n[105:53]} + (ru ? 54'd1 : 54'd0);
-      if (rnd[53]) begin e = e + 1; rnd = rnd >> 1; end
-      if (e >= EMAX)     begin mul_res = ovf_inf(rm,sgn) ? {sgn,11'h7FF,52'b0} : {sgn,FMAX_MAG}; mul_fl[2]=1'b1; mul_fl[0]=1'b1; end
-      else if (e <= 0)   begin mul_res = {sgn, 63'b0};       mul_fl[1]=1'b1; mul_fl[0]=1'b1; end
-      else begin         mul_res = {sgn, e[10:0], rnd[51:0]}; mul_fl[0] = g|r|s; end
+      rp = dp_round_pack(rm, sgn, e, {n[105:51], |n[50:0]});
+      mul_res = rp[63:0]; mul_fl = {2'b0, rp[66], rp[65], rp[64]};
     end
   end
 

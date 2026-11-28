@@ -4,6 +4,9 @@
 #     all five rounding modes for sqrt
 #   * FMUL.S (shared/fpu) and FMUL.D (five_sipp_af_fpu_dp) vs numpy, including
 #     subnormal operands (normal results only: subnormal results are FTZ)
+#   * binary64 add/sub/mul, fused multiply-add, fcvt.s.d and FDIV.D/FSQRT.D vs an exact
+#     rational model (tests/fpu/gen_dp.py): all five rounding modes, subnormal operands
+#     and results, flags
 # Exits non-zero on any mismatch.
 set -uo pipefail
 cd "$(dirname "$0")"
@@ -23,7 +26,17 @@ if [ ! -f build/fpu/tb_mul ] || [ -n "$(find tests/fpu/ shared/fpu/ rtl/core/fiv
   cp build/fpu/sim_mul/tb_mul build/fpu/tb_mul
 fi
 
+python3 tests/fpu/gen_dp.py > /dev/null
+if [ ! -f build/fpu/tb_dp ] || [ -n "$(find tests/fpu/ rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fpu_f2f.sv -newer build/fpu/tb_dp 2>/dev/null)" ]; then
+  verilator --binary -j 2 -Wno-fatal rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fpu_f2f.sv tests/fpu/tb_dp.sv --top-module tb_dp -Mdir build/fpu/sim_dp -o tb_dp >/dev/null 2>&1
+  cp build/fpu/sim_dp/tb_dp build/fpu/tb_dp
+fi
+
 status=0
+out=$(./build/fpu/tb_dp); echo "$out" | head -9 | grep -v "^-"
+echo "$out" | grep -q "checked=10000 errors=0" && echo "FPU binary64 add/mul/fma/cvt vs exact model: PASS" || { echo "FPU binary64 add/mul/fma/cvt vs exact model: FAIL"; status=1; }
+out=$(./build/fpu/tb_ds +vec=build/fpu/divsqrt_ext_vec.txt); echo "$out" | head -9 | grep -v "^-"
+echo "$out" | grep -q "checked=2500 errors=0" && echo "FPU fdiv/fsqrt vs exact model: PASS" || { echo "FPU fdiv/fsqrt vs exact model: FAIL"; status=1; }
 out=$(./build/fpu/tb_ds); echo "$out" | tail -4
 echo "$out" | grep -q "checked=1110 errors=0" && echo "FPU divsqrt: PASS" || { echo "FPU divsqrt: FAIL"; status=1; }
 out=$(./build/fpu/tb_mul); echo "$out" | tail -4

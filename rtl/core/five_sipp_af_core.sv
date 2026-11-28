@@ -859,6 +859,15 @@ module five_sipp_af_core
   logic        csr_we;
   logic [63:0] csr_rdata;
   logic        csr_illegal;
+  logic [1:0]  csr_fs;                 // mstatus.FS
+  // Any F/D instruction (loads/stores, FMA group, OP-FP) is illegal while FS=Off
+  logic        fp_instr_fs_off;
+  always_comb begin
+    case (idex_instr[6:0])
+      7'h07, 7'h27, 7'h43, 7'h47, 7'h4B, 7'h4F, 7'h53: fp_instr_fs_off = (csr_fs == 2'b00);
+      default:                                         fp_instr_fs_off = 1'b0;
+    endcase
+  end
   logic [63:0] csr_tvec;
   logic [63:0] csr_epc;
   logic        csr_int_pending;
@@ -897,7 +906,7 @@ module five_sipp_af_core
       ex_trap_en    = 1'b1;
       ex_trap_cause = CAUSE_BREAKPOINT;
       ex_trap_tval  = idex_pc;
-    end else if (idex_valid && (idex_ctrl.is_illegal ||
+    end else if (idex_valid && (idex_ctrl.is_illegal || fp_instr_fs_off ||
                                 (idex_ctrl.is_csr && csr_illegal) ||
                                 ((csr_priv == PRIV_S) && csr_tvm && is_sfence) ||
                                 ((csr_priv == PRIV_S) && csr_tsr && is_sret))) begin
@@ -963,6 +972,8 @@ module five_sipp_af_core
     .mstatus_tvm_out  (csr_tvm),
     .mstatus_tsr_out  (csr_tsr),
     .frm_out          (csr_frm),
+    .mstatus_fs_out   (csr_fs),
+    .fp_dirty_i       (idex_ctrl.fp_reg_write && idex_valid && !ex_trap_en),
     // The DP/DCMP FPUs are combinational (complete in EX), so accumulate their
     // exception flags from the EX stage — a following fsflags/csrr sees them
     // one cycle later (a WB-stage accumulate would lose the RAW hazard race).
@@ -1009,7 +1020,8 @@ module five_sipp_af_core
       else if (idex_ctrl.is_branch && branch_taken)  correct_next = branch_target;
     end
 
-    mispredict = idex_valid && (speculated_next != correct_next);
+    // FENCE.I always refetches from pc+4 (already-fetched younger instructions may be stale)
+    mispredict = idex_valid && ((speculated_next != correct_next) || idex_ctrl.is_fence_i);
   end
 
   // Pipeline redirect

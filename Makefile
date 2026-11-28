@@ -5,7 +5,7 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim bench coremark dhrystone test isa fp fpu kernel sbi smp clean distclean help
+.PHONY: all sim bench coremark dhrystone test isa arch fp fpu kernel sbi smp clean distclean help
 
 all: sim
 
@@ -28,6 +28,9 @@ fpu:
 
 isa:
 	./run_isa.sh
+
+arch:
+	./build.sh arch
 
 kernel:
 	./run_protokernel.sh

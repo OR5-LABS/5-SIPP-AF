@@ -286,7 +286,9 @@ module five_sipp_af_decode
         ctrl.wb_sel = WB_NONE;
         // Zicboz / Zicbom cache-block ops: funct3=010, rd=0, rs1=base, the
         // operation selected by instr[31:20].  FENCE (funct3=000) stays a NOP.
-        if (funct3 == 3'b010) begin
+        if (funct3 == 3'b001) begin
+          ctrl.is_fence_i = 1'b1;           // FENCE.I: pipeline flush, refetch pc+4
+        end else if (funct3 == 3'b010) begin
           // Address for the block = X[rs1] + 0.  Reuse the ALU add path so the
           // MEM stage sees the (block-aligned) base in exmem_alu_result.
           ctrl.use_imm = 1'b1;              // imm defaults to 0 -> alu = rs1

@@ -130,6 +130,7 @@ package five_sipp_af_pkg;
     logic        is_amo;
     logic        is_load;
     logic        is_cboz;        // Zicboz: cbo.zero — zero a cache block
+    logic        is_fence_i;     // Zifencei: flush + refetch from pc+4
     logic        is_cbo_nop;     // Zicbom: cbo.clean/flush/inval (write-through no-op)
     logic        is_illegal;
     alu_op_t     alu_op;

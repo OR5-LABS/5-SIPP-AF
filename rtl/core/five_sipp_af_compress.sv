@@ -129,9 +129,7 @@ module five_sipp_af_compress (
                 nzimm16 = {instr16[12], instr16[4:3], instr16[5], instr16[2], instr16[6]};
                 if (nzimm16 == 6'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
                 else instr32 = {{2{nzimm16[9]}}, nzimm16, 4'b0000, 5'd2, 3'b000, 5'd2, 7'b001_0011};
-              end else if (rd_full == 5'd0) begin
-                instr32 = 32'h0; decomp_illegal = 1'b1;
-              end else begin
+              end else begin       // C.LUI (rd=x0 with nzimm!=0 is a HINT: lui x0, imm)
                 lui_nzimm = {instr16[12], instr16[6:2]};
                 if (lui_nzimm == 6'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
                 else instr32 = {{14{lui_nzimm[5]}}, lui_nzimm, rd_full, 7'b011_0111};
@@ -188,8 +186,8 @@ module five_sipp_af_compress (
           case (funct3)
             3'b000: begin   // C.SLLI
               shamt6 = {instr16[12], instr16[6:2]};
-              if (shamt6 == 6'h0) begin instr32 = 32'h0; decomp_illegal = 1'b1; end
-              else instr32 = {6'b000_000, shamt6, rd_full, 3'b001, rd_full, 7'b001_0011};
+              // shamt = 0 and rd = x0 are HINTs: they expand to slli rd, rd, shamt
+              instr32 = {6'b000_000, shamt6, rd_full, 3'b001, rd_full, 7'b001_0011};
             end
             3'b010: begin   // C.LWSP
               lwsp_off = {instr16[3:2], instr16[12], instr16[6:4]};
