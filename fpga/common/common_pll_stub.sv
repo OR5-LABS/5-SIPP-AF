@@ -9,7 +9,7 @@
 //   * Simulation : the output period is derived from the measured clk_in period.
 //   * Synthesis  : clk_out is a pass-through of clk_in (MUL/DIV are ignored).
 //                  Replace this module with the target's PLL primitive
-//                  (Xilinx MMCME2, Lattice EHXPLLL / SB_PLL40_CORE) for a real
+//                  (e.g. Xilinx MMCME2) for a real
 //                  build.
 //
 // Parameters:
