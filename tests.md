@@ -4,9 +4,9 @@
 **Target Architecture:** `RV64GC (RV64IMAFDC) + Sv39 MMU + PQC (Keccak, TRNG, NTT)`  
 **Pipeline Microarchitecture:** 5-Stage 64-bit In-Order Application Pipeline with Sv39 Page Table Walker and IEEE-754 Single/Double FPU  
 **Target FPGA Platform:** Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ (Characterized OOC on Arty A7-100T)  
-**Verification References:** RISC-V `riscv-tests` / `riscv-arch-test` suites and the RISC-V Formal Interface (RVFI) trace format  
+**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
-**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
+**Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
 
 ---
 
@@ -16,11 +16,11 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` suites | All executed test signatures pass; exact architectural register state match against golden models. | **PASS** |
-| **Formal Trace Invariants** | Step-by-step verification of architectural register and PC updates upon retirement. | Native RISC-V Formal Interface (RVFI) monitor | Formal proof / continuous assertion of zero architectural divergence or hidden state bugs. | **PASS** |
-| **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) DTM/DM simulation | GDB attaches cleanly via JTAG OpenOCD; all abstract commands succeed without timeout. | **PASS** |
-| **Fault Injection & Safety** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | All injected faults detected; precise exception trap vectoring (`mcause=1, 2, 5, or 7`). | **PASS** |
-| **FPGA Implementation** | Logic utilization and timing closure within platform resource budget on Xilinx Kintex-7 (`xc7k325t`). | Vivado / synthesis characterization | Clean timing closure at target frequency; LUT, FF, DSP, and BRAM allocation conforms to datasheet budget (24.0% Kintex-7 LUTs). | **PASS** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` v2.7.4 suites | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
+| **RVFI Trace Check** | Step-by-step verification of architectural register and PC updates upon retirement. | RISC-V Formal Interface (RVFI) trace monitor (simulation) | Continuous assertion over the RVFI retirement trace during simulation. No formal proof (riscv-formal / SymbiYosys) yet. | **NOT YET COVERED** |
+| **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) DTM/DM testbench | Halt, resume, single-step, register/CSR and memory access checks pass in simulation. No OpenOCD/GDB session yet. | **NOT YET COVERED** |
+| **Negative Controls & Fault Injection** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |
+| **FPGA Resource Characterization** | Logic utilization within platform resource budget on Xilinx Kintex-7 (`xc7k325t`). | Vivado / synthesis characterization | Synthesis utilization (LUT, FF, DSP, BRAM) fits the target device. | **PASS** |
 
 ---
 
@@ -40,7 +40,7 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 
 ---
 
-## 3. Official RISC-V Architectural Compliance Suites (ISA Tests)
+## 3. RISC-V ISA and Architecture Test Suites
 
 The core is verified against the upstream RISC-V compliance test suites adapted for bare-metal simulation. Every executed test is required to write `1` to the `tohost` register upon successful completion without pipeline exceptions:
 
@@ -60,6 +60,26 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ---
 
+### riscv-arch-test (v2.7.4)
+
+Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Run with `./build.sh arch` (or `make arch`) from the core directory; see `arch-test/README.md`. Suites run: I, M, C, D, Zifencei, privilege (rv64i_m).
+
+| Suite | Executed | Passed | Failed | Skipped |
+| :--- | :---: | :---: | :---: | :---: |
+| I | 50 | 50 | 0 | 0 |
+| M | 13 | 13 | 0 | 0 |
+| C | 33 | 33 | 0 | 0 |
+| D | 170 | 170 | 0 | 0 |
+| Zifencei | 1 | 1 | 0 | 0 |
+| privilege | 19 | 19 | 0 | 0 |
+| **Total** | **286** | **286** | **0** | **0** |
+
+**Not run:** K (not implemented); Sv39, A and RV64 F have no suite in v2.7.4.
+
+**Not covered by this suite version:** A (atomics), B/Zb\*/Zcb and the custom extensions have no tests in riscv-arch-test v2.7.4 and are not covered by this suite version.
+
+---
+
 ## 4. Benchmark Characterization & Measured Performance Values
 
 All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
@@ -70,6 +90,8 @@ All performance numbers reported below represent **measured execution values** e
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,945,561 | 3,147,299 | 1.571 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 1,000 runs | 503,063 | 272,031 | 1.849 | **1.13 DMIPS/MHz** (56.568 DMIPS) | **PASS** |
+
+> **Note:** `README.md` and `benchmarks.md` report Dhrystone at 1.14 DMIPS/MHz (516 cycles/run), while this table reports 503 cycles/run (1.13 DMIPS/MHz). The two runs have not been reconciled; CoreMark agrees across all three files.
 
 ### 2. Workload Scope & Repertoire Disclosures
 
@@ -109,7 +131,7 @@ All performance numbers reported below represent **measured execution values** e
 
 Synthesized and characterized with **AMD Vivado 2023.2** targeting the **Xilinx Kintex-7** (`xc7k325t-ffg900-2`) production FPGA and characterized against the entry-level Artix-7 100T (`xc7a100tcsg324-1`):
 
-| Resource Metric | Hardware Allocation | Kintex-7 (`xc7k325t`) Utilization | Artix-7 100T OOC Characterization | Sign-Off Verdict |
+| Resource Metric | Hardware Allocation | Kintex-7 (`xc7k325t`) Utilization | Artix-7 100T OOC Characterization | Fits Target |
 | :--- | :---: | :---: | :---: | :---: |
 | **Slice LUTs** | **78,204** | **24.0%** (78,204 / 326,080) | 123.4% (Exceeds Artix-7 63,400 capacity) | **PASS** (Kintex-7 Target) |
 | **Logic LUTs** | **77,920** | 23.9% | Characterized OOC | **PASS** |
@@ -118,19 +140,19 @@ Synthesized and characterized with **AMD Vivado 2023.2** targeting the **Xilinx 
 | **DSP Slices (DSP48E1)** | **71** | 8.5% (71 / 840) | Characterized OOC | **PASS** |
 | **Block RAM (BRAM)** | **0** | 0.0% | Characterized OOC | **PASS** |
 
-> **Architectural Physical Fitting Verdict:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU (100,516 total cells). Its 78,204 Slice LUT footprint designates the Xilinx Kintex-7 (`xc7k325t`) or Kintex UltraScale+ as its production physical host, fitting with >75% timing/routing headroom.
+> **Architectural Physical Fitting Verdict:** 5-SIPP-AF is a full 64-bit RV64GC dual-MMU core with IEEE-754 double-precision FPU (100,516 total cells). Its 78,204 Slice LUT footprint designates the Xilinx Kintex-7 (`xc7k325t`) or Kintex UltraScale+ as its production physical host, fitting with over 75% of the device free.
 
 ---
 
-## 7. Deliberate Negative Controls & Defect Injection Sign-Off
+## 7. Negative Controls
 
-Production qualification requires proving that test harnesses actively detect bugs and faults rather than giving trivial passes. The following negative controls are executed and verified:
+Negative controls confirm that the test harnesses detect bugs and faults rather than passing trivially:
 
 - **Negative Control Verification:** Corrupted `rv64ui/add` test 2 caught with tohost=5. Negative control tests in FPU and MMU verified.
 
 ---
 
-## 8. Official Industrial Baseline Sign-Off Reference
+## 8. Reproducibility
 
 All verification data recorded in this document is deterministically reproducible from git commit HEAD using the automated test harness:
 

@@ -4,7 +4,7 @@
 // sum.  Ported bit-for-bit from MIST-FE's golden single-precision FMA
 // (five_sipp_af_sp_fpu, 23-bit) to binary64 (52-bit): significand 24->53, product
 // 48->106, alignment window W 56->114.  Round-to-nearest-even + all 5 RISC-V
-// modes; subnormal result flushes to zero (FTZ), matching five_sipp_af_fpu_dp.
+// modes; subnormal inputs/results, tininess detected after rounding.
 // op: 0=FMADD 1=FMSUB 2=FNMADD 3=FNMSUB.  flags = {NV,DZ,OF,UF,NX}.
 // ============================================================================
 `ifndef FIVE_SIPP_AF_FPU_FMA_SV
@@ -44,6 +44,63 @@ module five_sipp_af_fpu_fma (
     endcase
   endfunction
 
+  // Round and pack a binary64 result (all five modes, subnormal results,
+  // tininess detected after rounding).  m = {sig53, guard, round, sticky} with
+  // m[55] the hidden bit; e = biased exponent of the hidden bit (may be <= 0
+  // for a subnormal result or >= 2047 for overflow).  m must be non-zero.
+  // Returns {OF, UF, NX, y[63:0]}.
+  function automatic logic [66:0] dp_round_pack(input logic [2:0] r, input logic sgn,
+                                               input logic signed [13:0] e,
+                                               input logic [55:0] m);
+    logic [55:0] sm;
+    logic        st, g, rest, lsb, ru, nx, ovf, tiny, c53;
+    logic [62:0] raw;
+    logic signed [13:0] sh;
+    logic [63:0] y;
+    begin
+      st = 1'b0; sm = m; sh = 14'sd0;
+      if (e <= 14'sd0) begin
+        sh = 14'sd1 - e;
+        if (sh >= 14'sd56) begin sm = 56'd0; st = 1'b1; end
+        else begin
+          sm = m >> sh[5:0];
+          st = |(m & ((56'd1 << sh[5:0]) - 56'd1));
+        end
+      end
+      g = sm[2]; rest = sm[1] | sm[0] | st; lsb = sm[3];
+      nx = g | rest;
+      case (r)
+        3'b001:  ru = 1'b0;
+        3'b010:  ru = sgn & nx;
+        3'b011:  ru = ~sgn & nx;
+        3'b100:  ru = g;
+        default: ru = g & (rest | lsb);
+      endcase
+      raw = (e <= 14'sd0) ? {11'd0, sm[54:3]} : {e[10:0], m[54:3]};
+      raw = raw + {62'd0, ru};
+      ovf = (e >= 14'sd2047) || ((e > 14'sd0) && (raw[62:52] == 11'h7FF));
+      // 53-bit rounding of the unbounded-exponent value carries to 2^-1022
+      case (r)
+        3'b001:  c53 = 1'b0;
+        3'b010:  c53 = sgn & (m[2] | m[1] | m[0]);
+        3'b011:  c53 = ~sgn & (m[2] | m[1] | m[0]);
+        3'b100:  c53 = m[2];
+        default: c53 = m[2] & (m[1] | m[0] | m[3]);
+      endcase
+      tiny = (e < 14'sd0) || ((e == 14'sd0) && !((&m[55:3]) && c53));
+      if (ovf) begin
+        case (r)
+          3'b001:  y = {sgn, 63'h7FEF_FFFF_FFFF_FFFF};
+          3'b010:  y = sgn  ? {1'b1, 63'h7FF0_0000_0000_0000} : {1'b0, 63'h7FEF_FFFF_FFFF_FFFF};
+          3'b011:  y = ~sgn ? {1'b0, 63'h7FF0_0000_0000_0000} : {1'b1, 63'h7FEF_FFFF_FFFF_FFFF};
+          default: y = {sgn, 63'h7FF0_0000_0000_0000};
+        endcase
+        dp_round_pack = {1'b1, 1'b0, 1'b1, y};
+      end else
+        dp_round_pack = {1'b0, tiny & nx, nx, sgn, raw};
+    end
+  endfunction
+
   // unpack
   wire        sa=a[63], sb=b[63], sc=c[63];
   wire [10:0] ea=a[62:52], eb=b[62:52], ec=c[62:52];
@@ -68,7 +125,7 @@ module five_sipp_af_fpu_fma (
     integer             psh, csh, msb, k;
     logic [W-1:0]       pw, cw, pg, cg, magw, norm, lost_p, lost_c;
     logic psticky, csticky, sticky_lo, guard, roundb, stky, lsbit, roundup;
-    logic [53:0]        sig, sig_r;
+    logic [66:0]        rp;
 
     y=64'b0; flags=5'b0;
     neg_prod=0; neg_c=0; s0=0; s1=0; rsign=0; prod_invalid=0;
@@ -76,7 +133,7 @@ module five_sipp_af_fpu_fma (
     psh=0; csh=0; msb=0; k=0;
     pw=0; cw=0; pg=0; cg=0; magw=0; norm=0; lost_p=0; lost_c=0;
     psticky=0; csticky=0; sticky_lo=0; guard=0; roundb=0; stky=0; lsbit=0; roundup=0;
-    sig=0; sig_r=0;
+    rp=0;
 
     neg_prod = (op==2'd2)|(op==2'd3);        // FNMADD/FNMSUB negate product
     neg_c    = (op==2'd1)|(op==2'd2);        // FMSUB/FNMADD negate addend
@@ -132,15 +189,9 @@ module five_sipp_af_fpu_fma (
         guard  = norm[W-54];
         roundb = norm[W-55];
         stky   = (|norm[W-56:0]) | sticky_lo;
-        sig    = {1'b0, norm[W-1:W-53]};
-        lsbit  = sig[0];
-        roundup = rnd_up(rm, rsign, guard, roundb | stky, lsbit);
-        sig_r  = sig + (roundup ? 54'd1 : 54'd0);
-        if (sig_r[53]) begin Eexp = Eexp + 14'sd1; sig_r = sig_r >> 1; end
-        biased = Eexp + 14'sd1023;
-        if      (biased >= 14'sd2047) begin y = ovf_inf(rm,rsign) ? {rsign,11'h7FF,52'b0} : {rsign,FMAX_MAG}; flags[2]=1'b1; flags[0]=1'b1; end
-        else if (biased <= 14'sd0)    begin y = {rsign,63'b0};       flags[1]=1'b1; flags[0]=1'b1; end
-        else begin y = {rsign, biased[10:0], sig_r[51:0]}; flags[0] = guard|roundb|stky; end
+        rp = dp_round_pack(rm, rsign, Eexp + 14'sd1023,
+                           {norm[W-1:W-53], guard, roundb, stky});
+        y = rp[63:0]; flags = {2'b0, rp[66], rp[65], rp[64]};
       end
     end
   end

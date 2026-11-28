@@ -126,7 +126,7 @@ module five_sipp_af_fpu_cvt (
     end else if (d2i_unsigned) begin
       if (sgn) begin
         // negative -> 0, NV unless it rounded to exactly 0
-        if (mag == 0) begin d2i_res = 64'd0; d2i_nv = 1'b0; end
+        if (mag == 0 && !d2i_ovf_mag) begin d2i_res = 64'd0; d2i_nv = 1'b0; end
         else          begin d2i_res = 64'd0; d2i_nv = 1'b1; end
       end else if (d2i_ovf_mag || mag > {1'b0, pos_max}) begin
         d2i_res = pos_max; d2i_nv = 1'b1;

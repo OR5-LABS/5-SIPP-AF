@@ -54,6 +54,8 @@ module five_sipp_af_csr
   output logic        mstatus_tsr_out,    // trap S-mode SRET
 
   output logic [2:0]  frm_out,            // 'D' extension dynamic rounding mode
+  output logic [1:0]  mstatus_fs_out,     // mstatus.FS (0 = FP disabled)
+  input  logic        fp_dirty_i,         // an FP register is being written: FS <- Dirty
   input  logic [4:0]  fp_flags_i,         // per-op FP exception flags (from FPU)
   input  logic        fp_flags_we,        // accumulate fp_flags_i into fflags
 
@@ -101,19 +103,14 @@ module five_sipp_af_csr
 
   // mstatus writable mask — same fields as RV32; in RV64 also UXL/SXL in [33:32]/[35:34]
   // but we hardwire those to 10 (RV64).  Writable: SIE, MIE, SPIE, MPIE, SPP,
-  // MPP, SUM (18), MXR (19), TVM (20), TSR (22).  TW (21), FS, MPRV are
-  // read-only 0.  sstatus also shows the read-only UXL field ([33:32]).
-  localparam logic [63:0] MSTATUS_WMASK = 64'h0000_0000_005C_19AA;
-  localparam logic [63:0] SSTATUS_RMASK = 64'h0000_0003_000C_0122;
-  localparam logic [63:0] SSTATUS_WMASK = 64'h0000_0000_000C_0122;
+  // MPP, FS (14:13), SUM (18), MXR (19), TVM (20), TSR (22).  TW (21), MPRV are
+  // read-only 0.  SD (63) is derived from FS.  sstatus also shows the read-only UXL field ([33:32]).
+  localparam logic [63:0] MSTATUS_WMASK = 64'h0000_0000_005C_79AA;
+  localparam logic [63:0] SSTATUS_RMASK = 64'h0000_0003_000C_6122;
+  localparam logic [63:0] SSTATUS_WMASK = 64'h0000_0000_000C_6122;
 
-  // MISA: MXL=10 (RV64) in [63:62]; bits set: I(8), M(12), A(0), C(2), S(18), U(20)
-  localparam logic [63:0] MISA_VAL = {2'b10, 41'h0, 1'b0, 1'b1, 1'b0, 1'b1,
-                                       5'b00000, 1'b1, 3'b000, 1'b1, 7'b000_0001,
-                                       1'b0, 1'b1, 1'b0, 1'b1};
-  // bit positions: 63..0 — just write it directly:
-  // bit 0 = A=1, bit 2 = C=1, bit 8 = I=1, bit 12 = M=1, bit 18 = S=1, bit 20 = U=1, bit 62..63 = 10
-  // = 0x8000_0000_0014_1105
+  // MISA: MXL=10 (RV64) in [63:62]; bits set: A(0), C(2), D(3), F(5), I(8), M(12), S(18), U(20)
+  localparam logic [63:0] MISA_VAL = 64'h8000_0000_0014_112D;
 
   logic [63:0] mstatus_r;
   logic        ssip_r;          // mip.SSIP: software-writable S-mode software interrupt
@@ -150,7 +147,9 @@ module five_sipp_af_csr
 
   // sstatus = mstatus & SSTATUS_RMASK
   logic [63:0] sstatus_r;
-  always_comb sstatus_r = mstatus_r & SSTATUS_RMASK;
+  wire         mstatus_sd = (mstatus_r[14:13] == 2'b11);
+  always_comb sstatus_r = (mstatus_r & SSTATUS_RMASK) | {mstatus_sd, 63'b0};
+  assign mstatus_fs_out = mstatus_r[14:13];
   logic [63:0] sie_r, sip_r;
   always_comb sie_r = mie_r    & mideleg_r;
   always_comb sip_r = mip_comb & mideleg_r;
@@ -166,7 +165,10 @@ module five_sipp_af_csr
     csr_illegal = (priv_r < csr_addr[9:8]) ||
                   ((csr_addr[11:10] == 2'b11) && !csr_no_write) ||
                   // mstatus.TVM: S-mode access to satp traps.
-                  ((csr_addr == ADDR_SATP) && (priv_r == PRIV_S) && mstatus_r[20]);
+                  ((csr_addr == ADDR_SATP) && (priv_r == PRIV_S) && mstatus_r[20]) ||
+                  // FP CSRs trap while mstatus.FS is Off
+                  ((csr_addr == ADDR_FFLAGS || csr_addr == ADDR_FRM || csr_addr == ADDR_FCSR) &&
+                   (mstatus_r[14:13] == 2'b00));
   end
 
   // Read mux
@@ -187,8 +189,8 @@ module five_sipp_af_csr
       ADDR_SATP     : csr_rdata = satp_r;
       ADDR_STIMECMP : csr_rdata = stimecmp_r;
 
-      ADDR_MSTATUS  : csr_rdata = mstatus_r;
-      ADDR_MISA     : csr_rdata = 64'h8000_0000_0014_1105;
+      ADDR_MSTATUS  : csr_rdata = {mstatus_sd, mstatus_r[62:0]};
+      ADDR_MISA     : csr_rdata = MISA_VAL;
       ADDR_MEDELEG  : csr_rdata = medeleg_r;
       ADDR_MIDELEG  : csr_rdata = mideleg_r;
       ADDR_MIE      : csr_rdata = mie_r;
@@ -331,7 +333,7 @@ module five_sipp_af_csr
   integer pi;
   always_ff @(posedge clk) begin
     if (rst) begin
-      mstatus_r  <= 64'h0000_000A_0000_1800;  // SXL=10, UXL=10, MPP=11
+      mstatus_r  <= 64'h0000_000A_0000_3800;  // SXL=10, UXL=10, MPP=11, FS=Initial
       ssip_r     <= 1'b0;
       medeleg_r  <= 64'h0; mideleg_r <= 64'h0;
       mie_r      <= 64'h0; mtvec_r   <= 64'h0;
@@ -437,6 +439,12 @@ module five_sipp_af_csr
         // an explicit csrw fflags/fcsr in the same cycle wins).
         fflags_r <= fflags_r | fp_flags_i;
       end
+      // FS <- Dirty whenever FP state is modified (FP register write, fflags
+      // accumulate, fcsr/fflags/frm CSR write).  Lowest priority except that it
+      // overrides a same-cycle mstatus write of FS.
+      if (fp_dirty_i || fp_flags_we ||
+          (csr_we && (mstatus_r[14:13] != 2'b00) && (csr_addr == ADDR_FFLAGS || csr_addr == ADDR_FRM || csr_addr == ADDR_FCSR)))
+        mstatus_r[14:13] <= 2'b11;
     end
   end
 

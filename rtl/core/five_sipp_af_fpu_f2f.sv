@@ -85,52 +85,52 @@ module five_sipp_af_fpu_f2f (
     logic signed [12:0] se_t;
     logic [22:0] mant;
     logic        g, r, st, ru;
-    logic [24:0] mant_r;
-    logic [12:0] rs;
-    logic [52:0] sh;
+    logic signed [12:0] tot, se_t2;
+    logic [54:0] vv, q;
+    logic [30:0] rr;
+    logic        lost, nx, c24;
     s_res = 32'h0; s_fl = 5'b0;
-    se_t = 0; mant = 0; g=0; r=0; st=0; ru=0; mant_r=0; rs=0; sh=0;
+    se_t = 0; se_t2 = 0; tot = 0; vv = 0; q = 0; rr = 0; lost = 0; nx = 0; c24 = 0;
+    mant = 0; g=0; r=0; st=0; ru=0;
     if (d_nan)       begin s_res = QNAN_S; s_fl[4] = d_snan; end
     else if (d_inf)  s_res = {da, 8'hFF, 23'h0};
     else if (d_zero) s_res = {da, 31'h0};
     else begin
       se_t = dEeff + 13'sd127;              // target single biased exponent
-      if (se_t >= 13'sd255) begin           // overflow
-        s_res = ovf_inf(rm,da) ? {da,8'hFF,23'h0} : {da,8'h7F,23'h7F_FFFF};
+      // tot = right shift of dsig that leaves the 24-bit (or subnormal) mantissa
+      tot = (se_t >= 13'sd1) ? 13'sd29 : (13'sd30 - se_t);
+      vv  = {dsig, 2'b00};
+      if (tot >= 13'sd55) begin q = 55'd0; lost = |dsig; end
+      else begin
+        q    = vv >> tot[5:0];
+        lost = |(vv & ((55'd1 << tot[5:0]) - 55'd1));
+      end
+      g  = q[1];
+      st = q[0] | lost;
+      ru = rnd_up(rm, da, g, st, q[2]);
+      nx = g | st;
+      if (se_t >= 13'sd255) begin
+        s_res = ovf_inf(rm,da) ? {da,8'hFF,23'h0} : {da,8'hFE,23'h7F_FFFF};
         s_fl[2] = 1'b1; s_fl[0] = 1'b1;
-      end else if (se_t <= 0) begin          // subnormal / underflow
-        rs = 13'sd1 - se_t;                  // extra right shift (>=1)
-        // total right shift of dsig (aligned so bit52=hidden) = 29 + rs
-        if ((29 + rs) >= 13'sd53) begin
-          mant = 23'h0; g = 1'b0; st = |dsig;
-        end else begin
-          sh   = dsig >> (6'd29 + rs[5:0]);
-          mant = sh[22:0];
-          g    = dsig[(6'd28 + rs[5:0])];
-          st   = |(dsig & ((53'd1 << (6'd28 + rs[5:0])) - 53'd1));
-        end
-        ru = rnd_up(rm, da, g, st, mant[0]);
-        mant_r = {2'b0, mant} + {24'b0, ru};
-        // subnormal result; a carry to 2^23 becomes the smallest normal
-        if (mant_r[23]) s_res = {da, 8'h01, 23'h0};
-        else            s_res = {da, 8'h00, mant_r[22:0]};
-        s_fl[0] = g | st;                    // NX
-        s_fl[1] = 1'b0;
-        s_fl[3] = g | st;                    // UF (inexact + tiny)
+      end else if (se_t <= 0) begin          // subnormal result
+        // a carry out of the mantissa yields the smallest normal (exp field 1)
+        rr    = {8'd0, q[24:2]} + {30'd0, ru};
+        s_res = {da, rr[30:0]};
+        // tiny after rounding: not tiny if rounding to 24 bits (unbounded
+        // exponent) already reaches 2^-126
+        c24 = (se_t == 0) && (&dsig[52:29]) &&
+              rnd_up(rm, da, dsig[28], |dsig[27:0], dsig[29]);
+        s_fl[0] = nx;
+        s_fl[1] = nx & ~c24;
       end else begin                          // normal
-        g    = dsig[28]; r = dsig[27]; st = |dsig[26:0];
-        mant = dsig[51:29];
-        ru   = rnd_up(rm, da, g, r|st, dsig[29]);
-        mant_r = {2'b0, mant} + {24'b0, ru};
-        if (mant_r[23]) begin                 // mantissa carry -> exponent++
-          se_t = se_t + 1; mant_r = mant_r >> 1;
-        end
-        if (se_t >= 13'sd255) begin
-          s_res = ovf_inf(rm,da) ? {da,8'hFF,23'h0} : {da,8'h7F,23'h7F_FFFF};
+        rr = {7'd0, q[25:2]} + {30'd0, ru};   // 24-bit significand + round
+        se_t2 = se_t + {12'd0, rr[24]};
+        if (se_t2 >= 13'sd255) begin
+          s_res = ovf_inf(rm,da) ? {da,8'hFF,23'h0} : {da,8'hFE,23'h7F_FFFF};
           s_fl[2] = 1'b1; s_fl[0] = 1'b1;
         end else begin
-          s_res = {da, se_t[7:0], mant_r[22:0]};
-          s_fl[0] = g | r | st;
+          s_res = {da, se_t2[7:0], rr[24] ? 23'h0 : rr[22:0]};
+          s_fl[0] = nx;
         end
       end
     end

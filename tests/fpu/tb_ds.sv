@@ -4,9 +4,10 @@ module tb_ds;
   wire busy, done; wire [63:0] y; wire [4:0] flags;
   five_sipp_af_fdivsqrt_dp dut(.clk(clk),.rst(rst),.start(start),.is_sqrt(is_sqrt),.rm(rm),.a(a),.b(b),.busy(busy),.done(done),.y(y),.flags(flags));
   always #5 clk=~clk;
-  integer fd, n, sq, r; reg [63:0] ia, ib, ey; reg [4:0] ef; integer errs=0, cnt=0;
+  reg [1023:0] vecf; integer fd, n, sq, r; reg [63:0] ia, ib, ey; reg [4:0] ef; integer errs=0, cnt=0;
   initial begin
-    fd=$fopen("build/fpu/divsqrt_vec.txt","r");
+    if (!$value$plusargs("vec=%s", vecf)) vecf = "build/fpu/divsqrt_vec.txt";
+    fd=$fopen(vecf,"r");
     #20 rst=0;
     while (!$feof(fd)) begin
       n=$fscanf(fd,"%d %d %h %h %h %h\n", sq, r, ia, ib, ey, ef);
