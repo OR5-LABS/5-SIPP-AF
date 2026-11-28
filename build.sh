@@ -25,8 +25,8 @@ if [ ! -f sim/tb_five_sipp_af ] || [ -n "$(find rtl/ tb/ shared/ -newer sim/tb_f
     rtl/core/five_sipp_af_fpu_f2f.sv \
     rtl/core/five_sipp_af_fpu_fma.sv \
     rtl/core/five_sipp_af_fdivsqrt_dp.sv \
-    shared/fpu/rtl/nandaka_fpu.sv \
-    shared/fpu/rtl/nandaka_fdivsqrt.sv \
+    shared/fpu/rtl/five_sipp_af_sp_fpu.sv \
+    shared/fpu/rtl/five_sipp_af_sp_fdivsqrt.sv \
     rtl/core/five_sipp_af_alu.sv \
     rtl/core/five_sipp_af_regfile.sv \
     rtl/core/five_sipp_af_fregfile.sv \

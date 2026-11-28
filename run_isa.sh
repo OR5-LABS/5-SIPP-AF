@@ -20,7 +20,7 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 if [ -z "${GCC:-}" ]; then
-  for tuple in riscv64-unknown-elf riscv-none-elf riscv64-elf riscv-elf; do
+  for tuple in riscv-none-elf riscv64-unknown-elf riscv64-elf riscv-elf; do
     if command -v "${tuple}-gcc" &>/dev/null; then
       GCC="${tuple}-gcc"
       OBJCOPY="${tuple}-objcopy"

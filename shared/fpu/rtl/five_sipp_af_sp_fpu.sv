@@ -1,5 +1,5 @@
 // ============================================================================
-// nandaka_fpu.sv — synthesizable IEEE-754 single-precision FPU (the keystone for
+// five_sipp_af_sp_fpu.sv — synthesizable IEEE-754 single-precision FPU (the keystone for
 // RV32F / RV64G). Combinational; pipeline-wrappable. Round-to-nearest-even.
 //
 // Ops (fpu_op_e): FADD FSUB FMUL FMIN FMAX FSGNJ FSGNJN FSGNJX FEQ FLT FLE
@@ -13,7 +13,7 @@
 // cannot regress the existing cores.
 // ============================================================================
 
-package nandaka_fpu_pkg;
+package five_sipp_af_sp_fpu_pkg;
   typedef enum logic [4:0] {
     FADD, FSUB, FMUL, FMIN, FMAX, FSGNJ, FSGNJN, FSGNJX,
     FEQ, FLT, FLE, FCLASS, FCVT_WS, FCVT_WUS, FCVT_SW, FCVT_SWU,
@@ -21,11 +21,11 @@ package nandaka_fpu_pkg;
   } fpu_op_e;
 endpackage
 
-module nandaka_fpu
-  import nandaka_fpu_pkg::*;
+module five_sipp_af_sp_fpu
+  import five_sipp_af_sp_fpu_pkg::*;
 #(
   // DIVSQRT=1 keeps the combinational FDIV/FSQRT (for standalone golden test);
-  // cores set 0 and use the iterative nandaka_fdivsqrt instead (synthesizable).
+  // cores set 0 and use the iterative five_sipp_af_sp_fdivsqrt instead (synthesizable).
   parameter bit DIVSQRT = 1
 )(
   input  fpu_op_e      op,
