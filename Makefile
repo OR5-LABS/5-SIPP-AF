@@ -5,7 +5,19 @@
 SHELL := /usr/bin/env bash
 PYTHON ?= python3
 
-.PHONY: all sim bench coremark dhrystone test isa arch fp fpu kernel sbi smp clean distclean help
+.PHONY: all sim bench coremark dhrystone test isa arch fp fpu kernel sbi smp clean distclean help formal cocotb rand-cosim coverage
+
+formal:
+	bash formal/run_formal.sh
+
+cocotb:
+	$(MAKE) -C dv/cocotb
+
+rand-cosim:
+	python3 dv/riscv_dv/gen_and_cosim.py --seeds 5
+
+coverage:
+	bash tests/run_coverage.sh
 
 all: sim
 
