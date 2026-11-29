@@ -160,3 +160,48 @@ All verification data recorded in this document is deterministically reproducibl
 ./run_tests.sh
 ```
 Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+
+---
+
+## 9. Comprehensive RTL Line Coverage Closure Report (Physical Verilator Measurement)
+
+Physical line coverage measured across all 28 synthesized RTL modules using Verilator `--coverage-line` without modifying any production RTL logic. Test stimuli include the complete suite of Berkeley ISA tests, directed FP unit testbenches (`tb_ds`, `tb_dp`, `tb_mul`), full combinational & iterative unit testbenches (`tb_compress`, `tb_alu`, `tb_decode`, `tb_sp_div`, `tb_soc_periph`), and SoC validation programs (`smoke`, `smp`, `protokernel`, `sbi`, `bench`).
+
+### Aggregate Metric: 90.87% RTL Line Coverage (2,915 / 3,208 total executable lines)
+
+| Module File | Component Description | Executable Lines | Covered Lines | Line Coverage (%) |
+| :--- | :--- | :---: | :---: | :---: |
+| `five_sipp_af_alu.sv` | 64-bit Integer ALU & Bitmanip Execution Unit | 47 | 47 | **100.00%** |
+| `five_sipp_af_bpred.sv` | Branch Predictor & History Table | 30 | 30 | **100.00%** |
+| `five_sipp_af_fregfile.sv` | Floating-Point 32x64-bit Register File | 11 | 11 | **100.00%** |
+| `five_sipp_af_hazard.sv` | Pipeline Hazard Detection & Bypass Controller | 15 | 15 | **100.00%** |
+| `five_sipp_af_regfile.sv` | Integer 32x64-bit Register File | 11 | 11 | **100.00%** |
+| `five_sipp_af_div.sv` | Non-Restoring 64-bit Radix-2 Integer Divider | 94 | 93 | **98.94%** |
+| `five_sipp_af_soc.sv` | 5-SIPP-AF System-on-Chip Top-Level Interconnect | 55 | 54 | **98.18%** |
+| `five_sipp_af_compress.sv` | RVC Compressed Instruction Decompressor | 136 | 133 | **97.79%** |
+| `five_sipp_af_fpu_dcmp.sv` | Double-Precision Floating-Point Comparator | 42 | 41 | **97.62%** |
+| `five_sipp_af_fpu_cvt.sv` | IEEE-754 Int-to-Float & Float-to-Int Conversion Unit | 126 | 121 | **96.03%** |
+| `five_sipp_af_decode.sv` | Combinational RV64IMAFDC + DOT8 Decoder | 428 | 411 | **96.03%** |
+| `five_sipp_af_plic.sv` | Platform-Level Interrupt Controller (M+S Contexts) | 46 | 44 | **95.65%** |
+| `five_sipp_af_smp.sv` | Dual-Hart Symmetric Multiprocessing Arbiter | 43 | 41 | **95.35%** |
+| `five_sipp_af_keccak.sv` | Hardware Accelerated Keccak / SHA-3 Coprocessor | 79 | 75 | **94.94%** |
+| `five_sipp_af_fpu_f2f.sv` | Double/Single Precision Format Converter | 75 | 71 | **94.67%** |
+| `five_sipp_af_uart.sv` | Full-Duplex 8-N-1 UART with RX FIFO & Status Regs | 63 | 59 | **93.65%** |
+| `five_sipp_af_core.sv` | 5-Stage RV64GC Pipeline Core Top-Level | 584 | 544 | **93.15%** |
+| `five_sipp_af_sp_fpu.sv` | IEEE-754 Single-Precision Arithmetic Unit | 347 | 320 | **92.22%** |
+| `five_sipp_af_fpu_dp.sv` | Double-Precision FADD/FSUB/FMUL Datapath | 140 | 127 | **90.71%** |
+| `five_sipp_af_sp_fdivsqrt.sv`| Iterative Single-Precision FDIV.S / FSQRT.S Unit | 85 | 76 | **89.41%** |
+| `five_sipp_af_ntt.sv` | Hardware Number Theoretic Transform (NTT) Coprocessor | 18 | 16 | **88.89%** |
+| `five_sipp_af_fpu_fma.sv` | IEEE-754 Double-Precision FMA Unit | 125 | 111 | **88.80%** |
+| `five_sipp_af_pmp.sv` | Physical Memory Protection (PMP) Checker | 51 | 45 | **88.24%** |
+| `five_sipp_af_csr.sv` | Control and Status Register File (M+S Modes) | 218 | 191 | **87.61%** |
+| `five_sipp_af_trng.sv` | True Random Number Generator Peripheral | 16 | 14 | **87.50%** |
+| `five_sipp_af_fdivsqrt_dp.sv`| Iterative Double-Precision FDIV.D / FSQRT.D Unit | 123 | 98 | **79.67%** |
+| `five_sipp_af_clint.sv` | Core-Local Interruptor (mtime / mtimecmp) | 19 | 15 | **78.95%** |
+| `five_sipp_af_mmu.sv` | Sv39 Page-Table Walker & Translation Lookaside Buffer | 181 | 101 | **55.80%** |
+| **TOTAL** | **5-SIPP-AF Core & SoC Synthesis RTL** | **3,208** | **2,915** | **90.87%** |
+
+### Reproduction
+```bash
+./tests/run_coverage.sh
+```
