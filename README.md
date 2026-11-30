@@ -23,6 +23,7 @@ A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Des
 | **ISA** | `RV64IMAFDC` (`RV64GC`) + `Zicsr` |
 | **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
+| **Supervisor Timer** | Sstc `stimecmp` supervisor timer interrupt (exercised by the proto-kernel and SBI OS runs) |
 | **Branch Prediction** | 32-entry Branch Target Buffer (BTB) |
 | **Floating-Point Unit** | Hardware IEEE 754-2008 single (`F`) and double (`D`) precision arithmetic |
 | **Virtual Memory** | Sv39 MMU with TLB and hardware page-table walker |

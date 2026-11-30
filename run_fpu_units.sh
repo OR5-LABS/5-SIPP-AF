@@ -12,24 +12,28 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 mkdir -p build/fpu
+# Serialize concurrent runs: the generators rewrite build/fpu/*vec.txt and the
+# testbench binaries in place, so overlapping runs can read half-written files.
+exec 9>build/fpu/.lock
+flock 9
 rm -f build/fpu/divsqrt_vec.txt
 python3 tests/fpu/gen_divsqrt.py > /dev/null
 python3 tests/fpu/gen_mul.py > /dev/null
 
 if [ ! -f build/fpu/tb_ds ] || [ -n "$(find tests/fpu/ rtl/core/five_sipp_af_fdivsqrt_dp.sv -newer build/fpu/tb_ds 2>/dev/null)" ]; then
   verilator --binary -j 0 -Wno-fatal tests/fpu/tb_ds.sv rtl/core/five_sipp_af_fdivsqrt_dp.sv --top-module tb_ds -Mdir build/fpu/sim_ds -o tb_ds >/dev/null 2>&1
-  cp build/fpu/sim_ds/tb_ds build/fpu/tb_ds
+  cp build/fpu/sim_ds/tb_ds build/fpu/tb_ds.new && mv -f build/fpu/tb_ds.new build/fpu/tb_ds
 fi
 
 if [ ! -f build/fpu/tb_mul ] || [ -n "$(find tests/fpu/ shared/fpu/ rtl/core/five_sipp_af_fpu_dp.sv -newer build/fpu/tb_mul 2>/dev/null)" ]; then
   verilator --binary -j 0 -Wno-fatal shared/fpu/rtl/five_sipp_af_sp_fpu.sv rtl/core/five_sipp_af_fpu_dp.sv tests/fpu/tb_mul.sv --top-module tb_mul -Mdir build/fpu/sim_mul -o tb_mul >/dev/null 2>&1
-  cp build/fpu/sim_mul/tb_mul build/fpu/tb_mul
+  cp build/fpu/sim_mul/tb_mul build/fpu/tb_mul.new && mv -f build/fpu/tb_mul.new build/fpu/tb_mul
 fi
 
 python3 tests/fpu/gen_dp.py > /dev/null
 if [ ! -f build/fpu/tb_dp ] || [ -n "$(find tests/fpu/ rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fpu_f2f.sv -newer build/fpu/tb_dp 2>/dev/null)" ]; then
   verilator --binary -j 2 -Wno-fatal rtl/core/five_sipp_af_fpu_dp.sv rtl/core/five_sipp_af_fpu_fma.sv rtl/core/five_sipp_af_fpu_f2f.sv tests/fpu/tb_dp.sv --top-module tb_dp -Mdir build/fpu/sim_dp -o tb_dp >/dev/null 2>&1
-  cp build/fpu/sim_dp/tb_dp build/fpu/tb_dp
+  cp build/fpu/sim_dp/tb_dp build/fpu/tb_dp.new && mv -f build/fpu/tb_dp.new build/fpu/tb_dp
 fi
 
 status=0

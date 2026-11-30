@@ -11,7 +11,7 @@ module five_sipp_af_core
 (
   input  logic        clk, rst,
   output logic [63:0] imem_addr,
-  input  logic [31:0] imem_rdata,         // 32-bit instructions (no RVC IF)
+  input  logic [31:0] imem_rdata,         // instruction word(s); RVC is expanded inline in IF
   output logic [63:0] dmem_addr,
   output logic [63:0] dmem_wdata,
   output logic [7:0]  dmem_be,
