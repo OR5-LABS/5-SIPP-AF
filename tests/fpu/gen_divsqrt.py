@@ -1,6 +1,7 @@
 # Reference vectors for binary64 sqrt/div using exact rational arithmetic.
 import struct, random, math, sys, os
-OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','build','fpu','divsqrt_vec.txt')
+FINAL=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','build','fpu','divsqrt_vec.txt')
+OUT=FINAL+'.tmp%d'%os.getpid()   # built privately, then renamed atomically so a reader never sees a partial file
 from fractions import Fraction as F
 def d2b(x): return struct.unpack('<Q', struct.pack('<d', x))[0]
 def b2d(b): return struct.unpack('<d', struct.pack('<Q', b))[0]
@@ -33,3 +34,4 @@ with open(OUT,'a') as f:
     for _ in range(200):
         v=math.ldexp(random.random()+1, random.randint(-1000,1000)); rm=random.choice([1,2,3,4])
         y,nx=sqrt_rm(v,rm); f.write('1 %d %016x %016x %016x %02x\n'%(rm,d2b(v),0,y,nx))
+os.replace(OUT,FINAL)

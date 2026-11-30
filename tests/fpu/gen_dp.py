@@ -121,7 +121,9 @@ for _ in range(4000):
     else: a=rbits('x')
     y,f=narrow(a,rm)
     out.append('N %d %016x %016x %016x %016x %d'%(rm,a,0,0,y,f))
-open(OUT,'w').write('\n'.join(out)+'\n'); print(len(out))
+def _write_atomic(path,text):
+    tmp=path+'.tmp%d'%os.getpid(); open(tmp,'w').write(text); os.replace(tmp,path)
+_write_atomic(OUT,'\n'.join(out)+'\n'); print(len(out))
 
 # ---- FDIV.D / FSQRT.D vectors (all modes, subnormal operands and results) ----
 # line: <is_sqrt> <rm> <a> <b> <exp_y> <exp_flags>   -> build/fpu/divsqrt_ext_vec.txt
@@ -159,4 +161,4 @@ for _ in range(2500):
     else:
         a=rbits('x')&~(1<<63) if random.random()<0.9 else rbits('x')
         y,f=sqrt_ref(a,rm); lines.append('1 %d %016x %016x %016x %02x'%(rm,a,0,y,f))
-open(os.path.join(os.path.dirname(OUT),'divsqrt_ext_vec.txt'),'w').write('\n'.join(lines)+'\n'); print(len(lines))
+_write_atomic(os.path.join(os.path.dirname(OUT),'divsqrt_ext_vec.txt'),'\n'.join(lines)+'\n'); print(len(lines))
