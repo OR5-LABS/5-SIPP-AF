@@ -32,8 +32,8 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 | :--- | :--- | :--- | :--- | :---: | :---: |
 | `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 1 PASS line(s) | `0` | **PASS** |
 | `run_fpu_units.sh` | **IEEE-754 FPU Arithmetic Verification** | Floating-point execution units (add, mul, div, sqrt, fma, conversions, rounding modes). | 3 PASS line(s) | `0` | **PASS** |
-| `run_protokernel.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
-| `run_sbi.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
+| `run_protokernel.sh` | **Proto-Kernel Boot** | Page-table setup, MMU enable, execution from a high virtual address, an Sstc supervisor timer tick, clean SBI poweroff. | 1 PASS line(s) | `0` | **PASS** |
+| `run_sbi.sh` | **SBI Runtime and Supervisor Mini-OS** | M-mode SBI runtime with an S-mode mini-OS taking an Sstc supervisor timer interrupt via SBI `set_timer`. | 1 PASS line(s) | `0` | **PASS** |
 | `run_smp.sh` | **Multi-Core Coherence & Synchronization** | Multi-hart atomic memory operations, LR/SC synchronization, and cross-hart messaging. | 1 PASS line(s) | `0` | **PASS** |
 
 ---
