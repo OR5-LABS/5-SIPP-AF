@@ -110,15 +110,19 @@ module tb_five_sipp_af;
           $display("[TB] FAIL — tohost == 0x%016x (expected 1)", tohost);
         end
         $finish;
+        break;
       end
       if (halted) begin
         $display("[TB] HALTED at cycle %0d", cycle_count);
         $display("[TB] FAIL — halt without successful tohost");
         $finish;
+        break;
       end
     end
-    $display("[TB] FAIL — timeout at %0d cycles", cycle_count);
-    $finish;
+    if (cycle_count >= max_cycles) begin
+      $display("[TB] FAIL — timeout at %0d cycles", cycle_count);
+      $finish;
+    end
   end
 
 endmodule
