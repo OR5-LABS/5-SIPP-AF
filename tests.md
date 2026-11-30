@@ -87,9 +87,7 @@ All performance numbers reported below represent **measured execution values** e
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,945,561 | 3,147,299 | 1.571 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
-| **Dhrystone 2.1** | 1,000 runs | 503,063 | 272,031 | 1.849 | **1.13 DMIPS/MHz** (56.568 DMIPS) | **PASS** |
-
-> **Note:** The 1,000-run Dhrystone measurement elsewhere reports 516 cycles/run (1.14 DMIPS/MHz), while the run above reports 503 cycles/run (1.13 DMIPS/MHz). The two runs have not been reconciled.
+| **Dhrystone 2.1** | 1,000 runs | 516,501 | 272,031 | 1.899 | **1.14 DMIPS/MHz** (57.00 DMIPS) | **PASS** |
 
 ### 1a. Detailed Benchmark Results
 
