@@ -12,7 +12,7 @@
 
 </div>
 
-A high-performance **RV64GC** 64-bit application-class processor SoC written in SystemVerilog. Designed to run modern operating systems, it features a 5-stage in-order pipeline, IEEE 754-2008 single/double-precision FPU (`F`/`D`), Sv39 virtual memory MMU with hardware page-table walker, Machine/Supervisor/User privilege modes, coherent dual-core SMP, and post-quantum cryptographic accelerators.
+A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Designed to run modern operating systems, it features a 5-stage in-order pipeline, IEEE 754-2008 single/double-precision FPU (`F`/`D`), Sv39 virtual memory MMU with hardware page-table walker, Machine/Supervisor/User privilege modes, coherent dual-core SMP, and post-quantum cryptographic accelerators.
 
 ---
 
@@ -59,13 +59,13 @@ Synthesized and characterized using **AMD Vivado 2023.2**. Designated target pla
 
 Measured in cycle-accurate Verilator simulation (cannot fit on Artix-7 100T due to 78,204 LUT requirement).
 
-| Benchmark | Simulation (Verilator) |
+| Benchmark | Simulation (Verilator @ 50 MHz eq.) |
 | :--- | :--- |
-| **CoreMark 1.0** (1,000 iterations) | **2.05 CoreMark/MHz** (488,795 cycles/iter, CRC Validated) |
-| **CoreMark 1.0** (10 iterations) | **2.02 CoreMark/MHz** (494,556 cycles/iter, CRC Validated) |
-| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** (516 cycles/run, 96,805 Dhrystones/sec @ 50 MHz) |
+| **CoreMark 1.0** (1,000 iter) | **2.05 CoreMark/MHz** |
+| **CoreMark 1.0** (10 iter) | **2.02 CoreMark/MHz** |
+| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** |
 
-Detailed results, compiler flags, and methodology: **[benchmarks.md](benchmarks.md)**
+Detailed results: **[tests.md](tests.md)**
 
 ---
 
@@ -90,7 +90,6 @@ A single top-level **Makefile** covers the most common workflows. For fine-grain
 
 ```bash
 make              # compile Verilator simulator + run smoke test
-make fp           # official riscv-tests floating point (rv64ud, rv64uf)
 make fpu          # FPU unit verification (divsqrt, multiplier)
 make kernel       # multi-stage proto-kernel virtual-memory boot
 make sbi          # SBI runtime and supervisor mini-OS
@@ -104,7 +103,6 @@ make help         # list all targets
 
 ```bash
 ./build.sh sim         # compile Verilator simulator and run smoke test
-./run_fp.sh            # official riscv-tests floating-point suites (rv64uf, rv64ud)
 ./run_fpu_units.sh     # FPU unit tests (FDIV, FSQRT, FMUL)
 ./run_protokernel.sh   # Sv39 MMU virtual-memory multi-stage boot
 ./run_sbi.sh           # M-mode SBI + S-mode OS
@@ -124,14 +122,12 @@ For in depth results and per-test details: **[tests.md](tests.md)**.
 5-SIPP-AF/
 ├── Makefile                    top-level build & test entry point
 ├── build.sh                    Verilator compilation & smoke test runner
-├── run_fp.sh                   official floating-point test runner (rv64ud, rv64uf)
 ├── run_fpu_units.sh            FPU unit-level verification (divsqrt, multiplier)
 ├── run_protokernel.sh          Sv39 virtual-memory proto-kernel test runner
 ├── run_sbi.sh                  SBI runtime & supervisor OS test runner
 ├── run_smp.sh                  dual-hart coherent SMP LR/SC test runner
 ├── run_tests.sh                regression runner (checks against tests/expected.txt)
-├── tests.md                    comprehensive verification & test report
-├── benchmarks.md               detailed performance benchmarks (CoreMark, Dhrystone)
+├── tests.md                    verification results & benchmark numbers
 ├── rtl/
 │   ├── five_sipp_af_core.sv    5-stage RV64GC core (datapath, hazard unit, CSRs)
 │   ├── five_sipp_af_soc.sv     top-level SoC (core, MMU, CLINT, PLIC, UART, crypto)

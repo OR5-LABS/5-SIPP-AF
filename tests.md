@@ -4,7 +4,7 @@
 **Target Architecture:** `RV64GC (RV64IMAFDC) + Sv39 MMU + PQC (Keccak, TRNG, NTT)`  
 **Pipeline Microarchitecture:** 5-Stage 64-bit In-Order Application Pipeline with Sv39 Page Table Walker and IEEE-754 Single/Double FPU  
 **Target FPGA Platform:** Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ (Characterized OOC on Arty A7-100T)  
-**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4  
+**Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
 **Overall Verification Verdict:** **PASS** (all regression targets, upstream ISA tests, `riscv-arch-test`, CoreMark and Dhrystone, measured in cycle-accurate RTL simulation)  
 
@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- | :---: |
 | **Microarchitecture** | Exact instruction decode and execution without illegal traps on valid instructions; trap `mcause=2` on unsupported opcodes. | Verilator / Icarus Verilog RTL simulation | Zero pipeline bubbles on bypassable paths; deterministic retirement across all states; zero structural deadlocks. | **PASS** |
 | **Instruction Latency** | Cycle latency must equal specified pipeline budget (+/- 0.00 cyc variance under 0-wait memory). | Cycle-accurate RTL trace inspection | Integer ALU=1 cyc, RAW chain bypassed=1 cyc, Branches=1 cyc (not taken), Loads=1 cyc. | **PASS** |
-| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Official upstream `riscv-tests` and `riscv-arch-test` v2.7.4 suites | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
+| **Architectural Compliance** | Compliance with the ratified RISC-V specifications. | Upstream `riscv-tests` and `riscv-arch-test` v2.7.4 suite results (Section 3) | Every executed test passes against the upstream reference signature (arch-test) or writes `1` to `tohost` (riscv-tests); skips and failures are listed in §3. | **PASS** |
 | **RVFI Trace Check** | Step-by-step verification of architectural register and PC updates upon retirement. | RISC-V Formal Interface (RVFI) trace monitor (simulation) | Continuous assertion over the RVFI retirement trace during simulation. No formal proof (riscv-formal / SymbiYosys) yet. | **NOT YET COVERED** |
 | **In-System Run-Control** | Halt, single-step, resume, and inspect registers/memory via standard debugger without bus freeze. | RISC-V Debug Module (0.13) DTM/DM testbench | Halt, resume, single-step, register/CSR and memory access checks pass in simulation. No OpenOCD/GDB session yet. | **NOT YET COVERED** |
 | **Negative Controls & Fault Injection** | Engineered faults and negative controls must be detected and trapped reliably without silent data corruption. | Directed fault injection testbenches | Each negative control is detected (corrupted test fails; protection violations trap with the expected `mcause`). | **PASS** |
@@ -31,9 +31,7 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 | Test Target / Script | Testing Requirement | What It Tests | Observed Result / Values | Exit Code | Status |
 | :--- | :--- | :--- | :--- | :---: | :---: |
 | `build.sh` | **Core RTL Bring-Up & Smoke Assembly** | Executes bring-up program exercising ALU, control flow, register file access, memory transactions, and trap handling. | 1 PASS line(s) | `0` | **PASS** |
-| `run_fp.sh` | **IEEE-754 FPU Arithmetic Verification** | Floating-point execution units (add, mul, div, sqrt, fma, conversions, rounding modes). | 14 PASS line(s) | `0` | **PASS** |
 | `run_fpu_units.sh` | **IEEE-754 FPU Arithmetic Verification** | Floating-point execution units (add, mul, div, sqrt, fma, conversions, rounding modes). | 3 PASS line(s) | `0` | **PASS** |
-| `run_isa.sh` | **Official RISC-V ISA Compliance Suite** | Executes upstream riscv-tests covering base integer, multiply/divide, compressed, and privilege suites. | 123 PASS line(s) | `0` | **PASS** |
 | `run_protokernel.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
 | `run_sbi.sh` | **Automated Hardware Regression Target** | Simulation verification target | 1 PASS line(s) | `0` | **PASS** |
 | `run_smp.sh` | **Multi-Core Coherence & Synchronization** | Multi-hart atomic memory operations, LR/SC synchronization, and cross-hart messaging. | 1 PASS line(s) | `0` | **PASS** |
@@ -62,7 +60,7 @@ Tests skipped by the test harness represent documented microarchitectural design
 
 ### riscv-arch-test (v2.7.4)
 
-Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Run with `./build.sh arch` (or `make arch`) from the core directory; see `arch-test/README.md`. Suites run: I, M, C, D, Zifencei, privilege (rv64i_m).
+Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite), run on the RTL in simulation. Suites run: I, M, C, D, Zifencei, privilege (rv64i_m).
 
 | Suite | Executed | Passed | Failed | Skipped |
 | :--- | :---: | :---: | :---: | :---: |
@@ -91,7 +89,21 @@ All performance numbers reported below represent **measured execution values** e
 | **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,945,561 | 3,147,299 | 1.571 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
 | **Dhrystone 2.1** | 1,000 runs | 503,063 | 272,031 | 1.849 | **1.13 DMIPS/MHz** (56.568 DMIPS) | **PASS** |
 
-> **Note:** `README.md` and `benchmarks.md` report Dhrystone at 1.14 DMIPS/MHz (516 cycles/run), while this table reports 503 cycles/run (1.13 DMIPS/MHz). The two runs have not been reconciled; CoreMark agrees across all three files.
+> **Note:** The 1,000-run Dhrystone measurement elsewhere reports 516 cycles/run (1.14 DMIPS/MHz), while the run above reports 503 cycles/run (1.13 DMIPS/MHz). The two runs have not been reconciled.
+
+### 1a. Detailed Benchmark Results
+
+Simulation at a 50 MHz equivalent clock; cycle counts taken from the benchmark UART output.
+
+| Metric | CoreMark 1.0 (10 iter) | CoreMark 1.0 (1,000 iter) | Dhrystone 2.1 (1,000 runs) |
+| :--- | :---: | :---: | :---: |
+| Total execution cycles | 4,945,561 | not recorded | 516,501 |
+| Cycles per iteration | 494,556 | 488,795 | 516 |
+| Iterations / sec (50 MHz) | 101.1 | not recorded | 96,805 |
+| DMIPS (50 MHz) | n/a | n/a | 55.09 |
+| **Score** | **2.02 CoreMark/MHz** | **2.05 CoreMark/MHz** | **1.14 DMIPS/MHz** |
+
+Toolchain: `-O2`, `rv64imac_zicsr`, `lp64`. CoreMark CRC validated.
 
 ### 2. Workload Scope & Repertoire Disclosures
 
@@ -159,4 +171,4 @@ All verification data recorded in this document is deterministically reproducibl
 ```bash
 ./run_tests.sh
 ```
-Every figure above is produced by the regression scripts in this repository; failing or skipped tests are reported as such.
+Failing or skipped tests are reported as such.

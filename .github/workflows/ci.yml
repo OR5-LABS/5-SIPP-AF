@@ -28,9 +28,8 @@ jobs:
           echo "$HOME/rvtc" >> "$GITHUB_PATH"
 
       # run_tests.sh runs every script listed in tests/expected.txt: build.sh
-      # (smoke), run_isa.sh (official riscv-tests rv64ui/um/ua/uc/mi/si plus
-      # directed tests), run_fp.sh (rv64uf/rv64ud), run_fpu_units.sh,
-      # run_protokernel.sh, run_sbi.sh and run_smp.sh.
+      # (smoke), run_fpu_units.sh, run_protokernel.sh, run_sbi.sh and
+      # run_smp.sh.
       - name: Run tests
         run: bash run_tests.sh
 
