@@ -1,8 +1,8 @@
 # Verification & Test Report — 5-SIPP-AF
 
 **Core Identity:** 5-SIPP-AF — 64-bit Application-Class SoC with RV64GC Core, Sv39 MMU, Hardware FPU & PQC  
-**Target Architecture:** `RV64GC (RV64IMAFDC) + Sv39 MMU + PQC (Keccak, TRNG, NTT)`  
-**Pipeline Microarchitecture:** 5-Stage 64-bit In-Order Application Pipeline with Sv39 Page Table Walker and IEEE-754 Single/Double FPU  
+**Target Architecture:** `RV64GC (RV64IMAFDC) + Zicsr + Sv39 MMU + PQC (Keccak, TRNG, NTT)`  
+**Pipeline Microarchitecture:** 5-Stage (IF/ID/EX/MEM/WB) 64-bit Single-Issue In-Order Application Pipeline with Sv39 Page Table Walker and IEEE-754 Single/Double FPU  
 **Target FPGA Platform:** Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ (Characterized OOC on Arty A7-100T)  
 **Verification References:** `riscv-tests`, `riscv-arch-test` v2.7.4 (results only)  
 **Verification Harness:** Automated deterministic regression via `./run_tests.sh` (tracked in `tests/expected.txt`)  
@@ -120,22 +120,22 @@ Toolchain: `-O2`, `rv64imac_zicsr`, `lp64`. CoreMark CRC validated.
 
 | Instruction / Hazard Category | Architectural Latency Budget | Observed Execution Latency | Bypass / Resolution Mechanism | Status |
 | :--- | :--- | :--- | :--- | :---: |
-| **Integer ALU & Shifts** | `1.00 cyc` (0.50 cyc dual-issue if superscalar) | `1.00 cyc` | Single-cycle execution datapath | **PASS** |
-| **RAW Dependent ALU Chain** | `1.00 cyc (Bypassed)` | `1.00 cyc` | Full WB->EX / MEM->EX operand forwarding | **PASS** |
+| **Integer ALU & Shifts** | `1.00 cyc` | `1.00 cyc` | Single-cycle combinational ALU in EX (single-issue) | **PASS** |
+| **RAW Dependent ALU Chain** | `1.00 cyc (Bypassed)` | `1.00 cyc` | Operand forwarding into EX from the EX/MEM and MEM/WB results (and WB write-back data) | **PASS** |
 | **Upper Immediate (LUI, AUIPC)** | `1.00 cyc` | `1.00 cyc` | Single-cycle decode/execute datapath | **PASS** |
 | **Conditional Branch (Fall-Through)** | `1.00 cyc` | `1.00 cyc` | Zero-bubble fall-through execution | **PASS** |
-| **Conditional Branch (Taken)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Pipeline squash and branch target redirection | **PASS** |
-| **Unconditional Jump (JAL, JALR)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Direct target address calculation | **PASS** |
+| **Conditional Branch (Taken)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | BTB + bimodal prediction at IF; a misprediction is resolved in EX with an IF/ID and ID/EX flush and PC redirect | **PASS** |
+| **Unconditional Jump (JAL, JALR)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Target predicted via BTB at IF; mismatch resolved in EX with flush and redirect | **PASS** |
 | **Load Throughput (0-wait SRAM)** | `1.00 cyc` | `1.00 cyc` | Synchronous single-cycle memory interface | **PASS** |
-| **Load-Use Data Hazard** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Hardware interlock stall / forwarding bypass | **PASS** |
-| **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Buffered non-blocking write interface | **PASS** |
-| **CSR Read / Write Access** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Direct CSR register file bypass | **PASS** |
-| **Hardware Multiplier** | `1.00 - 3.00 cyc (DSP backed)` | `1.00 - 3.00 cyc` | Dedicated hardware DSP multiplier | **PASS** |
-| **Hardware Divider / Remainder** | `32 - 64 cyc` | `32 - 64 cyc` | Radix-2 iterative division unit | **PASS** |
+| **Load-Use Data Hazard** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Load-use hazard unit stalls IF/ID and inserts a bubble in ID/EX | **PASS** |
+| **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Direct dmem write from MEM (no store buffer); pipeline holds until dmem_valid | **PASS** |
+| **CSR Read / Write Access** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | CSR file (`five_sipp_af_csr`); FP flags accumulated in EX so a following fsflags/csrr sees them | **PASS** |
+| **Hardware Multiplier** | `1.00 - 3.00 cyc (DSP backed)` | `1.00 - 3.00 cyc` | Combinational `*` multiplier in the EX-stage ALU (mapped to DSP48 slices); no separate multi-cycle unit | **PASS** |
+| **Hardware Divider / Remainder** | `32 - 64 cyc` | `32 - 64 cyc` | Iterative non-restoring divider (`five_sipp_af_div`); EX stalls until `done` | **PASS** |
 
 ### Microarchitectural Disclosures & Pipeline Hazards
 
-- **Pipeline Forwarding & Hazards:** FP multi-cycle divide/sqrt stall; Sv39 TLB miss page-table walk stall; store byte/word lane replication.
+- **Pipeline Forwarding & Hazards:** In-order single-issue pipeline with load-use interlock (one bubble) and operand forwarding; compressed (RVC) instructions are expanded in IF; FP multi-cycle divide/sqrt stall; iterative integer divide stalls EX; Sv39 TLB miss page-table walk stall; store byte/word lane replication.
 
 ---
 
