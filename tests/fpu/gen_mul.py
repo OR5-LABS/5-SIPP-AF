@@ -29,4 +29,6 @@ while n<600:
     from fractions import Fraction as F
     exact = F(f64(a))*F(f64(b))==F(p)
     out.append('D %016x %016x %016x %d'%(a,b,up,0 if exact else 1)); n+=1
-open(OUT,'w').write('\n'.join(out)+'\n'); print(len(out))
+def _write_atomic(path,text):
+    tmp=path+'.tmp%d'%os.getpid(); open(tmp,'w').write(text); os.replace(tmp,path)
+_write_atomic(OUT,'\n'.join(out)+'\n'); print(len(out))
