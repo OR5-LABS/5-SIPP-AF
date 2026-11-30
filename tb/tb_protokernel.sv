@@ -170,10 +170,12 @@ module tb_protokernel;
   endtask
 
   int cycle_count;
+  int max_cycles;
   initial begin
     cycle_count = 0;
+    if (!$value$plusargs("MAXCYC=%d", max_cycles)) max_cycles = 200_000;
     @(negedge rst);
-    while (cycle_count < 200_000) begin
+    while (cycle_count < max_cycles) begin
       @(posedge clk);
       cycle_count = cycle_count + 1;
       if (tohost_we) begin
@@ -181,16 +183,20 @@ module tb_protokernel;
                  tohost, cycle_count);
         verdict();
         $finish;
+        break;
       end
       if (halted) begin
         $display("[TB] HALTED at cycle %0d", cycle_count);
         verdict();
         $finish;
+        break;
       end
     end
-    $display("[TB] TIMEOUT at %0d cycles", cycle_count);
-    verdict();
-    $finish;
+    if (cycle_count >= max_cycles) begin
+      $display("[TB] TIMEOUT at %0d cycles", cycle_count);
+      verdict();
+      $finish;
+    end
   end
 
 endmodule

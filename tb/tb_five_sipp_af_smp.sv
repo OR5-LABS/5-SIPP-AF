@@ -64,10 +64,12 @@ module tb_five_sipp_af_smp;
              $time, dut.g, dut.d_word, dut.d_addr, dut.d_wdata, dut.d_be);
 
   int cycle_count;
+  int max_cycles;
   initial begin
     cycle_count = 0;
+    if (!$value$plusargs("MAXCYC=%d", max_cycles)) max_cycles = 200_000;
     @(negedge rst);
-    while (cycle_count < 200_000) begin
+    while (cycle_count < max_cycles) begin
       @(posedge clk);
       cycle_count = cycle_count + 1;
       if (tohost_we) begin
@@ -85,11 +87,14 @@ module tb_five_sipp_af_smp;
           $display("[TB] FAIL - tohost==0x%016x (expected 1); lost updates / mismatch", tohost);
         end
         $finish;
+        break;
       end
     end
-    $display("[TB] FAIL - timeout at %0d cycles (counter=%0d DONE=%0d retire0=%0d retire1=%0d)",
-             cycle_count, dut.dram_mem[0], dut.dram_mem[8], retire0, retire1);
-    $finish;
+    if (cycle_count >= max_cycles) begin
+      $display("[TB] FAIL - timeout at %0d cycles (counter=%0d DONE=%0d retire0=%0d retire1=%0d)",
+               cycle_count, dut.dram_mem[0], dut.dram_mem[8], retire0, retire1);
+      $finish;
+    end
   end
 
 endmodule
