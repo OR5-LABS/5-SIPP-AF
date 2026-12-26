@@ -8,13 +8,14 @@
 // with the RISC-V choices (canonical NaN, tininess after rounding).
 //
 //   start -> result valid (`done`), cycles:
-//     min/max/cmp/class/sgnj/moves, special values   1
-//     conversions                                     3
+//     min/max/cmp/class/sgnj/moves, special values   2
+//     fp -> fp, fp -> int                             3
+//     int -> fp                                       4
 //     add, sub, mul                                   5
 //     fma                                             6
 //     div, sqrt                                      17 (S), 31 (D)
-//     + 2 when a multiplicand, dividend, divisor or radicand is subnormal
-//     + 1 when the result is below the normal range
+//     + 3 when a multiplicand, dividend, divisor or radicand is subnormal
+//     + 2 when the result is below the normal range
 //
 // Handshake: `start` is accepted when `busy` is 0 (also in the cycle of `done`). `done` is
 // high for one cycle with `result` and `flags`. `kill` drops the operation in progress and
@@ -84,95 +85,15 @@ module af2_fpu
   function automatic logic [63:0] f_zero(input logic d, s); f_zero = d ? {s, 63'b0} : {32'hffff_ffff, s, 31'b0}; endfunction
   function automatic logic [63:0] f_max(input logic d, s); f_max = d ? {s, 63'h7fef_ffff_ffff_ffff} : {32'hffff_ffff, s, 31'h7f7f_ffff}; endfunction
 
-  // ---- results known at the start -------------------------------------------------
-  wire [31:0] as = (&a[63:32]) ? a[31:0] : 32'h7fc0_0000;
-  wire [31:0] bs = (&b[63:32]) ? b[31:0] : 32'h7fc0_0000;
-  wire [63:0] ca = fmt ? a : {{32{as[31]}}, as};      // order-preserving view for comparisons
-  wire [63:0] cb = fmt ? b : {{32{bs[31]}}, bs};
-  wire        eq_bits = (ca == cb), lt_u = (ca[62:0] < cb[62:0]);
-  wire        both0   = ua.zero && ub.zero;
-  wire        a_lt_b  = (ca[63] != cb[63]) ? ca[63] : (ca[63] ? (!lt_u && !eq_bits) : lt_u);
-  wire        any_nan = ua.nan | ub.nan, any_snan = ua.snan | ub.snan;
-  wire        pinf    = ua.inf | ub.inf;              // product (or quotient operand) infinite
-  wire        inf_x0  = (ua.inf && ub.zero) || (ua.zero && ub.inf);
-  wire        sgnj_s  = (op == F_SGNJN) ? !(fmt ? b[63] : bs[31]) :
-                        (op == F_SGNJX) ? ((fmt ? b[63] : bs[31]) ^ (fmt ? a[63] : as[31])) : (fmt ? b[63] : bs[31]);
-  logic        sp_v;                                   // special: finished without the datapath
-  logic [63:0] sp_r;  logic [4:0] sp_f;
-  always_comb begin
-    sp_v = 1'b1; sp_r = f_nan(fmt); sp_f = 5'b0;
-    unique case (op)
-      F_ADD, F_SUB: begin
-        if (any_nan) sp_f[4] = any_snan;
-        else if (ua.inf && ub.inf && (sp0 != sd0)) sp_f[4] = 1'b1;
-        else if (ua.inf) sp_r = f_inf(fmt, sp0);
-        else if (ub.inf) sp_r = f_inf(fmt, sd0);
-        else sp_v = 1'b0;
-      end
-      F_MUL: begin
-        if (any_nan) sp_f[4] = any_snan;
-        else if (inf_x0) sp_f[4] = 1'b1;
-        else if (pinf) sp_r = f_inf(fmt, sp0);
-        else if (ua.zero || ub.zero) sp_r = f_zero(fmt, sp0);
-        else sp_v = 1'b0;
-      end
-      F_MADD, F_MSUB, F_NMSUB, F_NMADD: begin
-        if (any_nan || uc.nan || inf_x0) sp_f[4] = any_snan | uc.snan | inf_x0;   // inf*0 is invalid even with a quiet NaN addend
-        else if (pinf && uc.inf && (sp0 != sd0)) sp_f[4] = 1'b1;
-        else if (pinf) sp_r = f_inf(fmt, sp0);
-        else if (uc.inf) sp_r = f_inf(fmt, sd0);
-        else sp_v = 1'b0;
-      end
-      F_DIV: begin
-        if (any_nan) sp_f[4] = any_snan;
-        else if ((ua.inf && ub.inf) || both0) sp_f[4] = 1'b1;
-        else if (ua.inf) sp_r = f_inf(fmt, sp0);
-        else if (ub.inf || ua.zero) sp_r = f_zero(fmt, sp0);
-        else if (ub.zero) begin sp_r = f_inf(fmt, sp0); sp_f[3] = 1'b1; end
-        else sp_v = 1'b0;
-      end
-      F_SQRT: begin
-        if (ua.nan) sp_f[4] = ua.snan;
-        else if (ua.zero) sp_r = f_zero(fmt, ua.sgn);
-        else if (ua.sgn) sp_f[4] = 1'b1;
-        else if (ua.inf) sp_r = f_inf(fmt, 1'b0);
-        else sp_v = 1'b0;
-      end
-      F_MIN, F_MAX: begin
-        sp_f[4] = any_snan;
-        if (ua.nan && ub.nan) ;                        // canonical NaN
-        else if (ua.nan) sp_r = b;
-        else if (ub.nan) sp_r = a;
-        else sp_r = (a_lt_b ^ (op == F_MAX)) ? a : b;  // -0 orders below +0
-      end
-      F_EQ: begin sp_r = {63'b0, !any_nan && (eq_bits || both0)}; sp_f[4] = any_snan; end
-      F_LT: begin sp_r = {63'b0, !any_nan && a_lt_b && !both0}; sp_f[4] = any_nan; end
-      F_LE: begin sp_r = {63'b0, !any_nan && (a_lt_b || eq_bits || both0)}; sp_f[4] = any_nan; end
-      F_CLASS: sp_r = {54'b0, ua.nan && !ua.snan, ua.snan,
-                       !ua.sgn && ua.inf, !ua.sgn && !ua.inf && !ua.nan && !ua.zero && !ua.sub,
-                       !ua.sgn && ua.sub, !ua.sgn && ua.zero, ua.sgn && ua.zero, ua.sgn && ua.sub,
-                       ua.sgn && !ua.inf && !ua.nan && !ua.zero && !ua.sub, ua.sgn && ua.inf};
-      F_SGNJ, F_SGNJN, F_SGNJX: sp_r = fmt ? {sgnj_s, a[62:0]} : {32'hffff_ffff, sgnj_s, as[30:0]};
-      F_CVT_FF: begin
-        if (ua.nan) sp_f[4] = ua.snan;
-        else if (ua.inf) sp_r = f_inf(fmt, ua.sgn);
-        else if (ua.zero) sp_r = f_zero(fmt, ua.sgn);
-        else sp_v = 1'b0;
-      end
-      F_MV_X: sp_r = fmt ? a : {{32{a[31]}}, a[31:0]};
-      F_MV_F: sp_r = fmt ? a : {32'hffff_ffff, a[31:0]};
-      default: sp_v = 1'b0;
-    endcase
-  end
-
-  // integer operand of int -> float
+  // operands as registered for the special results and for int -> float
+  wire        is_mv  = (op == F_MV_X) || (op == F_MV_F);
+  wire [31:0] as     = (&a[63:32]) ? a[31:0] : 32'h7fc0_0000;
+  wire [31:0] bs     = (&b[63:32]) ? b[31:0] : 32'h7fc0_0000;
   wire        i_word = (op == F_FROM_W) || (op == F_FROM_WU);
   wire        i_sgn  = (op == F_FROM_W) ? a[31] : (op == F_FROM_L) && a[63];
-  wire [63:0] i_ext  = i_word ? {{32{i_sgn}}, a[31:0]} : a;
-  wire [63:0] i_mag  = i_sgn ? (~i_ext + 64'd1) : i_ext;
 
   // ---- state -------------------------------------------------------------------
-  typedef enum logic [3:0] { IDLE, PREA, PREB, MUL1, MUL2, ALIGN, ADD, ITER, NORM, DEN, ROUND, IALGN, IRND } st_e;
+  typedef enum logic [3:0] { IDLE, PREA, PREB, MUL1, MUL2, ALIGN, ADD, ITER, NORM, DEN, ROUND, IALGN, IRND, IABS, SPEC } st_e;
   st_e st;
   fop_e        op_q;  logic fmt_q;  logic [2:0] rm_q;
   logic        sp, sd, sr;                             // signs: product, addend, result
@@ -184,9 +105,93 @@ module af2_fpu
   logic [105:0] P;                                     // product (or first addend)
   logic [FW-1:0] C, R, N;                              // aligned addend; datapath result; normalised
   logic        stC, stR, nz;
-  logic        den, tiny;
+  logic        den, tiny, z_sub, pre;
+  logic        al_lo;  logic [7:0] s_amt;             // shift amount, computed one cycle ahead
 
   assign busy = (st != IDLE);
+
+  // ---- results known at the start -------------------------------------------------
+  // decided in the first cycle after the start, next to the first step of the datapath
+  typedef struct packed { logic sgn, zero, inf, nan, snan, sub; } cls_t;
+  cls_t qa, qb, qc;                                    // classes of a, b, c
+  logic [63:0] ra, rb;                                 // operands; S sign-extended (order-preserving)
+  logic        first;                                  // first cycle of an operation
+  wire        s_eq    = (ra == rb), s_ltu = (ra[62:0] < rb[62:0]);
+  wire        both0   = qa.zero && qb.zero;
+  wire        a_lt_b  = (ra[63] != rb[63]) ? ra[63] : (ra[63] ? (!s_ltu && !s_eq) : s_ltu);
+  wire        any_nan = qa.nan | qb.nan, any_snan = qa.snan | qb.snan;
+  wire        pinf    = qa.inf | qb.inf;
+  wire        inf_x0  = (qa.inf && qb.zero) || (qa.zero && qb.inf);
+  wire        sgnj_s  = (op_q == F_SGNJN) ? !rb[63] : (op_q == F_SGNJX) ? (rb[63] ^ ra[63]) : rb[63];
+  wire [63:0] ra_o    = fmt_q ? ra : {32'hffff_ffff, ra[31:0]};
+  wire [63:0] rb_o    = fmt_q ? rb : {32'hffff_ffff, rb[31:0]};
+  logic        sp_v;                                   // special: finished without the datapath
+  logic [63:0] sp_r;  logic [4:0] sp_f;
+  always_comb begin
+    sp_v = 1'b1; sp_r = f_nan(fmt_q); sp_f = 5'b0;
+    unique case (op_q)
+      F_ADD, F_SUB: begin
+        if (any_nan) sp_f[4] = any_snan;
+        else if (qa.inf && qb.inf && (sp != sd)) sp_f[4] = 1'b1;
+        else if (qa.inf) sp_r = f_inf(fmt_q, sp);
+        else if (qb.inf) sp_r = f_inf(fmt_q, sd);
+        else sp_v = 1'b0;
+      end
+      F_MUL: begin
+        if (any_nan) sp_f[4] = any_snan;
+        else if (inf_x0) sp_f[4] = 1'b1;
+        else if (pinf) sp_r = f_inf(fmt_q, sp);
+        else if (qa.zero || qb.zero) sp_r = f_zero(fmt_q, sp);
+        else sp_v = 1'b0;
+      end
+      F_MADD, F_MSUB, F_NMSUB, F_NMADD: begin
+        if (any_nan || qc.nan || inf_x0) sp_f[4] = any_snan | qc.snan | inf_x0;   // inf*0 is invalid even with a quiet NaN addend
+        else if (pinf && qc.inf && (sp != sd)) sp_f[4] = 1'b1;
+        else if (pinf) sp_r = f_inf(fmt_q, sp);
+        else if (qc.inf) sp_r = f_inf(fmt_q, sd);
+        else sp_v = 1'b0;
+      end
+      F_DIV: begin
+        if (any_nan) sp_f[4] = any_snan;
+        else if ((qa.inf && qb.inf) || both0) sp_f[4] = 1'b1;
+        else if (qa.inf) sp_r = f_inf(fmt_q, sp);
+        else if (qb.inf || qa.zero) sp_r = f_zero(fmt_q, sp);
+        else if (qb.zero) begin sp_r = f_inf(fmt_q, sp); sp_f[3] = 1'b1; end
+        else sp_v = 1'b0;
+      end
+      F_SQRT: begin
+        if (qa.nan) sp_f[4] = qa.snan;
+        else if (qa.zero) sp_r = f_zero(fmt_q, qa.sgn);
+        else if (qa.sgn) sp_f[4] = 1'b1;
+        else if (qa.inf) sp_r = f_inf(fmt_q, 1'b0);
+        else sp_v = 1'b0;
+      end
+      F_MIN, F_MAX: begin
+        sp_f[4] = any_snan;
+        if (qa.nan && qb.nan) ;                        // canonical NaN
+        else if (qa.nan) sp_r = rb_o;
+        else if (qb.nan) sp_r = ra_o;
+        else sp_r = (a_lt_b ^ (op_q == F_MAX)) ? ra_o : rb_o;  // -0 orders below +0
+      end
+      F_EQ: begin sp_r = {63'b0, !any_nan && (s_eq || both0)}; sp_f[4] = any_snan; end
+      F_LT: begin sp_r = {63'b0, !any_nan && a_lt_b && !both0}; sp_f[4] = any_nan; end
+      F_LE: begin sp_r = {63'b0, !any_nan && (a_lt_b || s_eq || both0)}; sp_f[4] = any_nan; end
+      F_CLASS: sp_r = {54'b0, qa.nan && !qa.snan, qa.snan,
+                       !qa.sgn && qa.inf, !qa.sgn && !qa.inf && !qa.nan && !qa.zero && !qa.sub,
+                       !qa.sgn && qa.sub, !qa.sgn && qa.zero, qa.sgn && qa.zero, qa.sgn && qa.sub,
+                       qa.sgn && !qa.inf && !qa.nan && !qa.zero && !qa.sub, qa.sgn && qa.inf};
+      F_SGNJ, F_SGNJN, F_SGNJX: sp_r = fmt_q ? {sgnj_s, ra[62:0]} : {32'hffff_ffff, sgnj_s, ra[30:0]};
+      F_CVT_FF: begin
+        if (qa.nan) sp_f[4] = qa.snan;
+        else if (qa.inf) sp_r = f_inf(fmt_q, qa.sgn);
+        else if (qa.zero) sp_r = f_zero(fmt_q, qa.sgn);
+        else sp_v = 1'b0;
+      end
+      F_MV_X: sp_r = ra;
+      F_MV_F: sp_r = ra_o;
+      default: sp_v = 1'b0;
+    endcase
+  end
 
   // ---- multiplier: 53 x 53 from twelve registered partial products ----------------
   // (24-24-5 bits by 17-17-17-2 bits; the large ones map to DSP blocks)
@@ -209,13 +214,12 @@ module af2_fpu
   wire [105:0] prod = ps1 + ps2;
 
   // ---- right shifter: addend alignment, subnormal results, float -> int ------------
-  wire exp_t  ep_w  = add_q ? ea : ep;
-  wire exp_t  s_al  = ep_w - ed + 13'sd56;             // addend msb starts 56 bits above the product's unit bit
-  wire        al_lo = pz || (s_al < 0);                // addend dominates: product only matters as sticky
-  wire exp_t  s_i   = 13'sd63 - ea;
+  // addend: its msb starts 56 bits above the unit bit of the product; if it is larger still,
+  // the product only matters as sticky and the frame follows the addend
+  wire exp_t  s_ae  = (st == IDLE) ? ua.e : (ea + eb);
+  wire exp_t  s_al  = s_ae - ((st == IDLE) ? ud.e : ed) + 13'sd56;
   wire exp_t  s_dn  = (fmt_q ? -13'sd1022 : -13'sd126) - er;
-  wire exp_t  s_w   = (st == DEN) ? s_dn : (st == IALGN) ? s_i : (al_lo ? 13'sd0 : s_al);
-  wire [7:0]  s_amt = (s_w > 13'sd163) ? 8'd163 : s_w[7:0];
+  function automatic logic [7:0] clamp(input exp_t x); clamp = (x > 13'sd163) ? 8'd163 : x[7:0]; endfunction
   wire [54:0] s_src = (st == DEN) ? N[FW-1 -: 55] : (st == IALGN) ? {ma, 2'b0} : {md, 2'b0};
   wire [FW+54:0] s_out = {s_src, 161'b0} >> s_amt;     // frame, then the bits shifted out
   wire        s_st  = |s_out[54:0] | (s_amt == 8'd163 && |s_src);
@@ -264,52 +268,63 @@ module af2_fpu
   wire [52:0] r_m   = fmt_q ? N[160:108] : {N[160:137], 29'b0};
   wire [53:0] r_sum = {1'b0, r_m} + (fmt_q ? {53'b0, r_up} : {24'b0, r_up, 29'b0});
   wire        r_nx  = r_g | r_t;
-  wire exp_t  r_be  = er + (fmt_q ? 13'sd1023 : 13'sd127) + exp_t'({12'b0, r_sum[53]});
-  wire        r_of  = !den && (r_be >= (fmt_q ? 13'sd2047 : 13'sd255));
+  wire        d_ones = fmt_q ? (&N[160:108]) : (&N[160:137]);
+  wire        r_c   = d_ones & r_up;                   // carry out of the significand
+  wire exp_t  r_b0  = er + (fmt_q ? 13'sd1023 : 13'sd127), r_b1 = r_b0 + 13'sd1;
+  wire exp_t  r_max = fmt_q ? 13'sd2047 : 13'sd255;
+  wire        r_of  = !den && ((r_b0 >= r_max) || (r_c && (r_b1 == r_max)));
   wire        r_inf = (rm_q == 3'd0) || (rm_q == 3'd4) || (rm_q == 3'd2 && sr) || (rm_q == 3'd3 && !sr);
-  wire [10:0] r_exp = den ? {10'b0, r_sum[52]} : r_be[10:0];
+  wire [10:0] r_exp = den ? {10'b0, r_sum[52]} : (r_c ? r_b1[10:0] : r_b0[10:0]);
   wire [63:0] r_pack = fmt_q ? {sr, r_exp, r_sum[51:0]} : {32'hffff_ffff, sr, r_exp[7:0], r_sum[51:29]};
   // tininess is judged after rounding with an unbounded exponent: just below the normal range,
   // a significand of all ones that rounds up is not tiny
-  wire        d_ones = fmt_q ? (&N[160:108]) : (&N[160:137]);
 
   // float -> int
   wire        k_uns = (op_q == F_TO_WU) || (op_q == F_TO_LU), k_l = (op_q == F_TO_L) || (op_q == F_TO_LU);
   wire        k_nx  = C[96] | (|C[95:0]) | stC;
   wire        k_up  = round_up(rm_q, a_sgn, C[97], C[96], (|C[95:0]) | stC);
-  wire [64:0] k_mag = {1'b0, C[160:97]} + {64'b0, k_up};
+  // v = integer part; from 2^53 up there is no fraction, so rounding cannot carry past bit 53
+  wire [63:0] v     = C[160:97];
+  wire        v_hi  = |v[63:32];
   wire        k_ov  = a_big || a_nan ||
-                      (a_sgn ? (k_uns ? (k_mag != 0) : (k_l ? (k_mag > 65'h0_8000_0000_0000_0000) : (k_mag > 65'h0_0000_0000_8000_0000)))
-                             : (k_l ? (k_mag[64] | (!k_uns & k_mag[63])) : ((|k_mag[64:32]) | (!k_uns & k_mag[31]))));
-  wire [63:0] k_val = a_sgn ? (~k_mag[63:0] + 64'd1) : k_mag[63:0];
+                      (a_sgn ? (k_uns ? ((v != 0) || k_up)
+                                      : (k_l ? (v[63] && (v[62:0] != 0)) : (v_hi || (v[31] && ((v[30:0] != 0) || k_up)))))
+                             : (k_l ? (!k_uns && v[63])
+                                    : (v_hi || (k_uns ? ((&v[31:0]) && k_up) : (v[31] || ((&v[30:0]) && k_up))))));
+  wire [63:0] k_val = (v ^ {64{a_sgn}}) + {63'b0, a_sgn ^ k_up};      // -(v + up) = ~v + !up
   wire        k_low = a_sgn && !a_nan;                 // saturate towards the minimum
   wire [63:0] k_sat = k_low ? (k_uns ? 64'd0 : (k_l ? 64'h8000_0000_0000_0000 : 64'hffff_ffff_8000_0000))
                             : (k_uns ? 64'hffff_ffff_ffff_ffff : (k_l ? 64'h7fff_ffff_ffff_ffff : 64'h0000_0000_7fff_ffff));
 
   always_ff @(posedge clk) begin
-    done <= 1'b0;
+    done <= 1'b0; first <= 1'b0;
     if (rst || kill) st <= IDLE;
     else unique case (st)
       IDLE: if (start) begin
-        op_q <= op; fmt_q <= fmt; rm_q <= rm; den <= 1'b0; tiny <= 1'b0; stR <= 1'b0; stC <= 1'b0;
+        op_q <= op; fmt_q <= fmt; rm_q <= rm; first <= 1'b1; den <= 1'b0; tiny <= 1'b0; z_sub <= 1'b0; stR <= 1'b0; stC <= 1'b0;
         ma <= ua.m; mb <= ub.m; md <= ud.m; ea <= ua.e; eb <= ub.e; ed <= ud.e;
         sp <= sp0; sd <= sd0; sr <= is_i2f ? i_sgn : (is_sqrt ? 1'b0 : sp0);
         pz <= ua.zero || (ub.zero && !is_add);
         fma_q <= is_fma; mul_q <= is_mul; add_q <= is_add; div_q <= is_div;
         a_sgn <= ua.sgn; a_nan <= ua.nan; a_big <= ua.inf || (ua.e > 13'sd63);
+        qa <= {ua.sgn, ua.zero, ua.inf, ua.nan, ua.snan, ua.sub};
+        qb <= {ub.sgn, ub.zero, ub.inf, ub.nan, ub.snan, ub.sub};
+        qc <= {uc.sgn, uc.zero, uc.inf, uc.nan, uc.snan, uc.sub};
+        ra <= is_i2f ? (i_word ? {{32{i_sgn}}, a[31:0]} : a)
+            : (fmt ^ is_ff) ? a : is_mv ? {{32{a[31]}}, a[31:0]} : {{32{as[31]}}, as};
+        rb <= fmt ? b : {{32{bs[31]}}, bs};
+        pre  <= is_mul || is_fma || is_div || is_sqrt;
         P    <= {1'b0, ua.m, 52'b0};
-        // R holds what the first use of the normaliser needs
-        R    <= is_i2f ? {i_mag, 97'b0} : {ua.m, 108'b0};
-        eref <= is_i2f ? 13'sd7 : (ua.e - 13'sd56);
-        if (sp_v && !is_f2i && !is_i2f) begin
-          result <= sp_r; flags <= sp_f; done <= 1'b1;
-        end
-        else if (is_i2f || is_ff) st <= NORM;
-        else if (is_f2i)          st <= IALGN;
-        else if (is_add)          st <= ALIGN;
-        else if (ua.sub || (ub.sub && !is_sqrt)) st <= PREA;
-        else st <= (is_div || is_sqrt) ? ITER : MUL1;
+        R    <= {ua.m, 108'b0};  eref <= ua.e - 13'sd56;
+        al_lo <= ua.zero || (s_al < 0);
+        s_amt <= is_f2i ? clamp(13'sd63 - ua.e) : (ua.zero || (s_al < 0)) ? 8'd0 : clamp(s_al);
+        st <= is_i2f ? IABS : is_ff ? NORM : is_f2i ? IALGN : is_add ? ALIGN
+            : (is_div || is_sqrt) ? ITER : (is_mul || is_fma) ? MUL1 : SPEC;
       end
+      IABS: begin                                      // magnitude of the integer
+        R <= {(sr ? (~ra + 64'd1) : ra), 97'b0}; eref <= 13'sd7; st <= NORM;
+      end
+      SPEC: st <= IDLE;                                // finished below
 
       // normalise the operands of mul, fma, div, sqrt (only when one is subnormal)
       PREA: begin
@@ -319,7 +334,9 @@ module af2_fpu
         mb <= Rn[FW-1 -: 53]; eb <= er_n; st <= (div_q || op_q == F_SQRT) ? ITER : MUL1;
       end
 
-      MUL1: begin ep <= ea + eb; st <= MUL2; end
+      MUL1: begin
+        ep <= s_ae; al_lo <= pz || (s_al < 0); s_amt <= (pz || (s_al < 0)) ? 8'd0 : clamp(s_al); st <= MUL2;
+      end
       MUL2: begin
         P <= prod; R <= {55'b0, prod}; eref <= ep;
         if (fma_q) begin
@@ -332,8 +349,8 @@ module af2_fpu
       ADD: begin
         R   <= neg ? ~sB[FW-1:0] : sA[FW-1:0];
         stR <= stC;
-        // exact zero: +0, or -0 when rounding down; equal signs keep theirs
-        sr  <= (sub && !stC && (sA == 0)) ? (rm_q == 3'd2) : (neg ? sd : sp);
+        sr  <= neg ? sd : sp;
+        z_sub <= sub;                                  // an exact zero is then +0, or -0 when rounding down
         st  <= NORM;
       end
 
@@ -345,7 +362,6 @@ module af2_fpu
       NORM: begin
         N <= Rn; er <= er_n; nz <= !r_zero;
         st <= ROUND;
-        if (!r_zero && (er_n < (fmt_q ? -13'sd1022 : -13'sd126))) begin den <= 1'b1; st <= DEN; end
       end
       DEN: begin
         tiny <= !(s_dn == 13'sd1 && d_ones && r_up);
@@ -355,7 +371,10 @@ module af2_fpu
       end
       ROUND: begin
         st <= IDLE; done <= 1'b1;
-        if (!nz) begin result <= f_zero(fmt_q, sr); flags <= 5'b0; end
+        if (nz && !den && (s_dn > 0)) begin            // below the normal range: shift right, round again
+          st <= DEN; done <= 1'b0; den <= 1'b1; s_amt <= clamp(s_dn);
+        end
+        if (!nz) begin result <= f_zero(fmt_q, z_sub ? (rm_q == 3'd2) : sr); flags <= 5'b0; end
         else if (r_of) begin result <= r_inf ? f_inf(fmt_q, sr) : f_max(fmt_q, sr); flags <= 5'b00101; end
         else begin result <= r_pack; flags <= {3'b0, den & tiny & r_nx, r_nx}; end
       end
@@ -368,6 +387,12 @@ module af2_fpu
       end
       default: st <= IDLE;
     endcase
+
+    // first cycle: special results end the operation, subnormal factors take the detour
+    if (first && !rst && !kill) begin
+      if (sp_v && st != IABS && st != IALGN) begin st <= IDLE; result <= sp_r; flags <= sp_f; done <= 1'b1; end
+      else if (pre && (qa.sub || (qb.sub && op_q != F_SQRT))) st <= PREA;
+    end
 
     // div/sqrt set-up happens on the way into ITER; the last step loads the frame
     if (st != ITER) begin
