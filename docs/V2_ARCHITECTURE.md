@@ -71,6 +71,19 @@ invalidates I. Uncached region below 0x8000_0000. Refill bus: AXI4, 64 bits, 8-b
 8. The core holds the `pmpcfg`/`pmpaddr` CSRs and exports them; the MMU checks physical addresses,
    including page-table reads. 8 entries. The check logic counts against the MMU budget.
 
+9. `pmp_upd`: one-cycle pulse from the core after any write to a pmpcfg/pmpaddr CSR, no later than the
+   address phase of the first access that must see the new value. It flushes both TLBs, which store the
+   PMP result.
+10. PMP grain is 4 KB (G=10), visible in the CSRs: NA4 cannot be selected; `pmpaddr[8:0]` reads as ones in
+    NAPOT mode and `pmpaddr[9:0]` as zeros in OFF/TOR mode; the stored value keeps the written bits.
+11. `dm_kill` may come in any cycle of the data phase of a cached access, the `dm_valid` cycle included. For
+    an uncached access it may come only in the first cycle of the data phase; the bus request leaves after it.
+12. `dm_valid` is one pulse per access (unlike `if_valid`, which holds). `if_priv`, `dm_priv`, `sum` and `mxr`
+    are sampled in the address phase.
+13. Fetch ignores `if_va[1:0]` and returns the aligned 32-bit word; the core joins instructions that cross
+    a word. Main memory is 0x8000_0000 to 0xFFFF_FFFF: page tables, LR/SC/AMO and misaligned accesses work
+    only there and give an access fault in the uncached region; so do physical addresses above 32 bits.
+
 ## Verification gates (each part, before integration)
 | Part | Gate |
 | :--- | :--- |
