@@ -1,8 +1,8 @@
 // af2_tcm.sv - on-chip RAM behind the instruction and data ports of af2_core, without wait states
 // except for atomics (2) and doubleword-crossing accesses (1). It stands in for the caches and
 // serves as reference behaviour for the ports. Port A of the RAM fetches, port B is the data side.
-// A store is written one cycle after its data phase, so that dm_kill can still stop it; loads see
-// it through a one-entry buffer. wait_i / wait_d stretch the data phases (tests).
+// A store is written at the end of its data phase, so that dm_kill can still stop it. If a load
+// needs the RAM port in that cycle the store waits in a one-entry buffer, where loads see it. wait_i / wait_d stretch the data phases (tests).
 `include "af2_pkg.sv"
 module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter logic [39:0] BASE = 40'h00_8000_0000) (
   input  wire         clk, rst, wait_i, wait_d,
@@ -52,21 +52,21 @@ module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter lo
   logic [AW-1:3] rsv_a;
 
   wire act   = v && !dm_kill && !wait_d;
-  wire cross = (sz == 2'd3 && off != 3'd0) || (sz == 2'd2 && off > 3'd4) || (sz == 2'd1 && off == 3'd7);
+  wire xdw = (sz == 2'd3 && off != 3'd0) || (sz == 2'd2 && off > 3'd4) || (sz == 2'd1 && off == 3'd7);
   wire is_st = (op == DM_STORE), is_sc = (op == DM_SC), is_amo = (op == DM_AMO);
   wire sc_ok = rsv && (rsv_a == a);
   wire [7:0] be_lo = 8'hFF << off;             // lanes of the first doubleword when crossing
-  wire last  = flt || (is_amo ? st == 2'd2 : cross ? st == 2'd1 : 1'b1);
+  wire last  = flt || (is_amo ? st == 2'd2 : xdw ? st == 2'd1 : 1'b1);
   assign dm_valid = v && !wait_d && last;
   assign dm_fault = flt ? FLT_ACCESS : FLT_NONE;
   assign dm_sc_fail = !sc_ok;
 
   // RAM output with the buffered store merged in
   wire [AW-1:3] a1 = a + 1'b1;
-  wire [AW-1:3] ra = (cross && st == 2'd1) ? a1 : a;
+  wire [AW-1:3] ra = (xdw && st == 2'd1) ? a1 : a;
   logic [63:0] rd, ld;
   always_comb for (int i = 0; i < 8; i++) rd[8*i +: 8] = (sb_v && sb_a == ra && sb_be[i]) ? sb_d[8*i +: 8] : dq[8*i +: 8];
-  always_comb for (int i = 0; i < 8; i++) ld[8*i +: 8] = (cross && be_lo[i]) ? old[8*i +: 8] : rd[8*i +: 8];
+  always_comb for (int i = 0; i < 8; i++) ld[8*i +: 8] = (xdw && be_lo[i]) ? old[8*i +: 8] : rd[8*i +: 8];
   assign dm_rdata = is_amo ? old : ld;
 
   // read-modify-write, on the 32- or 64-bit operand (sign extension keeps unsigned order)
@@ -86,15 +86,19 @@ module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter lo
 
   // port B: address phase of a load, second read of a crossing load, first write of a crossing
   // store, write of an atomic, otherwise the store buffer
-  wire rd2   = act && !flt && cross && !is_st && st == 2'd0;
-  wire wr1   = act && !flt && cross && is_st && st == 2'd0;
+  wire rd2   = act && !flt && xdw && !is_st && st == 2'd0;
+  wire wr1   = act && !flt && xdw && is_st && st == 2'd0;
   wire wra   = act && !flt && is_amo && st == 2'd1;
   wire rd0   = dm_req && (dm_op != DM_STORE) && (dm_op != DM_SC);
   wire drain = sb_v && !rd0 && !rd2 && !wr1 && !wra && !(v && wait_d);   // a waiting load still merges it
   wire put   = act && !flt && last && (is_st || (is_sc && sc_ok));
-  wire [AW-1:3] pa = rd2 ? a1 : (wr1 | wra) ? a : rd0 ? dm_va[AW-1:3] : sb_a;
-  wire [7:0]    pw = wr1 ? (be & be_lo) : wra ? be : drain ? sb_be : 8'd0;
-  wire [63:0]   pd = wr1 ? wd : wra ? amw : sb_d;
+  // direct write; the buffer is empty then: it fills only next to a load, and the store after
+  // that load has its address phase in a cycle that leaves the port free
+  wire wrs   = put && !rd0;
+  wire [AW-1:3] pa = rd2 ? a1 : (wr1 | wra) ? a : rd0 ? dm_va[AW-1:3] : wrs ? ra : sb_a;
+  wire [7:0]    pbe = xdw ? (be & ~be_lo) : be;
+  wire [7:0]    pw = wr1 ? (be & be_lo) : wra ? be : wrs ? pbe : drain ? sb_be : 8'd0;
+  wire [63:0]   pd = wra ? amw : (wr1 | wrs) ? wd : sb_d;
   always_ff @(posedge clk) begin
     for (int i = 0; i < 8; i++) if (pw[i]) mem[pa][8*i +: 8] <= pd[8*i +: 8];
     if (rd0 | rd2) dq <= mem[pa];
@@ -104,9 +108,7 @@ module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter lo
     if (rst) begin v <= 1'b0; sb_v <= 1'b0; rsv <= 1'b0; st <= 2'd0; end
     else begin
       if (drain) sb_v <= 1'b0;
-      if (put) begin
-        sb_v <= 1'b1; sb_a <= cross ? a1 : a; sb_d <= wd; sb_be <= cross ? (be & ~be_lo) : be;
-      end
+      if (put && rd0) begin sb_v <= 1'b1; sb_a <= ra; sb_d <= wd; sb_be <= pbe; end
       if (act && !flt && last) begin
         if (op == DM_LR) begin rsv <= 1'b1; rsv_a <= a; end
         else if (op != DM_LOAD) rsv <= 1'b0;

@@ -235,6 +235,7 @@ module af2_core import af2_pkg::*; #(
       12'h300, 12'h301, 12'h302, 12'h303, 12'h304, 12'h305, 12'h306, 12'h30A, 12'h320,
       12'h340, 12'h341, 12'h342, 12'h343, 12'h344, 12'hB00, 12'hB02, 12'hC00, 12'hC01, 12'hC02,
       12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15: csr_exists = 1'b1;
+      12'h7A0, 12'h7A1, 12'h7A2, 12'h7A3: csr_exists = 1'b1;    // tselect, tdata1..3 read zero: no triggers
       12'h3A0, 12'h3A2: csr_exists = PMP;                       // 8 entries, 16 addresses
       default: csr_exists = (((a[11:5] == 7'b0011001) || (a[11:5] == 7'b1011000)) && (a[4:0] >= 5'd3)) ||  // mhpmevent, mhpmcounter
                             (PMP && a[11:4] == 8'h3B);
