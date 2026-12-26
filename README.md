@@ -12,7 +12,7 @@
 
 </div>
 
-A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Designed to run modern operating systems, it features a 5-stage in-order pipeline, IEEE 754-2008 single/double-precision FPU (`F`/`D`), Sv39 virtual memory MMU with hardware page-table walker, Machine/Supervisor/User privilege modes, coherent dual-core SMP, and post-quantum cryptographic accelerators.
+A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Designed to run modern operating systems, it features a 5-stage in-order pipeline, single/double-precision FPU (`F`/`D`), Sv39 virtual memory MMU with hardware page-table walker, Machine/Supervisor/User privilege modes, coherent dual-core SMP, and post-quantum cryptographic accelerators.
 
 ---
 
@@ -25,7 +25,7 @@ A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Des
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
 | **Supervisor Timer** | Sstc `stimecmp` supervisor timer interrupt (exercised by the proto-kernel and SBI OS runs) |
 | **Branch Prediction** | Direction counters (256 x 2-bit) and 8-entry return address stack in IF; 32-entry BTB for other indirect jumps |
-| **Floating-Point Unit** | Hardware IEEE 754-2008 single (`F`) and double (`D`) precision arithmetic |
+| **Floating-Point Unit** | Hardware single (`F`) and double (`D`) precision arithmetic; single precision is wrong for subnormal results (see Features) |
 | **Virtual Memory** | Sv39 MMU with TLB and hardware page-table walker |
 | **Security & Cryptography** | Keccak-f[1600] accelerator, NTT engine, TRNG, 8-entry PMP |
 | **Multicore / SMP** | Dual-hart coherent SMP with bus snooping and AMOs |
@@ -37,7 +37,7 @@ A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Des
 ## Features
 
 - **64-Bit Application Pipeline:** 5-stage in-order single-issue pipeline with full operand forwarding, hazard detection, hardware multiply/divide (`M`), atomics (`A`), and native 64-bit ALU operations
-- **IEEE 754-2008 Floating-Point (`F` & `D`):** Hardware `FADD`, `FSUB`, `FMUL`, `FDIV`, `FSQRT`, fused multiply-add, conversions, and all IEEE 754 rounding modes with subnormal support
+- **Floating-Point (`F` & `D`):** Hardware `FADD`, `FSUB`, `FMUL`, `FDIV`, `FSQRT`, fused multiply-add, conversions, and all five rounding modes. Double precision handles subnormal operands and results. **Single precision is not IEEE 754 compliant for subnormal results:** `fmul.s` and `fmadd.s` flush them to zero, and `fadd.s` and `fsub.s` can return a wrong normal number (`tests/fpu/run_sp_subnormal.sh`: 5 of 5 cases wrong). This unit is being replaced (`docs/V2_ARCHITECTURE.md`)
 - **Sv39 Virtual Memory MMU:** 3-level page-table walker, associative TLB with `sfence.vma` invalidation, `mstatus.SUM`/`MXR` checks, and precise page-fault exceptions
 - **Dual-Hart Coherent SMP:** Symmetric dual-core instantiation with bus snooping for atomic `lr.d`/`sc.d` and AMO consistency
 - **Hardware Cryptography & PQC:** Memory-mapped Keccak-f[1600], NTT lattice cryptography accelerator, and TRNG entropy harvester

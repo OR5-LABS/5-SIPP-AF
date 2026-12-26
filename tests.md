@@ -36,6 +36,10 @@ The core repository includes an automated regression harness (`./run_tests.sh`) 
 | `run_sbi.sh` | **SBI Runtime and Supervisor Mini-OS** | M-mode SBI runtime with an S-mode mini-OS taking an Sstc supervisor timer interrupt via SBI `set_timer`. | 1 PASS line(s) | `0` | **PASS** |
 | `run_smp.sh` | **Multi-Core Coherence & Synchronization** | Multi-hart atomic memory operations, LR/SC synchronization, and cross-hart messaging. | 1 PASS line(s) | `0` | **PASS** |
 
+> **Known failure, single-precision subnormal results.** `run_fpu_units.sh` checks `fmul.s` for normal results only. `tests/fpu/run_sp_subnormal.sh` gives a wrong result in 5 of 5 cases: `fmul.s` and `fmadd.s` flush to zero, `fadd.s` and `fsub.s` return a wrong normal number (1.5 x 2^-126 - 2^-126 gives 1.5 x 2^-126).
+>
+> **Not re-run:** in the last regression (2026-12-26) the `FMUL` vector check of `run_fpu_units.sh` could not run, because `numpy` was not installed on that machine. The other three checks of that script passed.
+
 ---
 
 ## 3. RISC-V ISA and Architecture Test Suites

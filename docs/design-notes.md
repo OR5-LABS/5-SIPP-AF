@@ -20,7 +20,7 @@ Total: **~3,900 lines** of SystemVerilog across 24 modules.
 | **L1 caches** | none | **direct-mapped 4 KB I+D modules written, not in default datapath** ⚠ async IRAM gives no perf benefit; kept for DRAM/AXI v3 |
 | **AXI4-Lite** | no | **wrapper module written, default uses flat bus** ⚠ |
 | **UART** | sim-only | **synthesizable 8-N-1 + sim hook + runtime baud_div** ✅ |
-| **FPU (F)** | none | **module written, $real-based** ⚠ excluded from build until pure-RTL rewrite (v3) |
+| **FPU (F/D)** | none | pure RTL (`five_sipp_af_fpu_*.sv`, `shared/fpu`); single precision is wrong for subnormal results (`tests/fpu/run_sp_subnormal.sh`) ⚠. `five_sipp_af_fpu.sv` is an unused `$real` model |
 | **PMP** | 8 entries | **8 entries, 64-bit pmpaddr, checks post-translation addr** ✅ |
 | **CLINT / PLIC** | yes | **yes (64-bit MMIO, UART TX+RX both routed)** ✅ |
 | **PQC: SHA3/Keccak** | Keccak-f[1600] | **Keccak-f[1600] (64-bit MMIO)** ✅ |
