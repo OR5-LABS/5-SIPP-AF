@@ -4,7 +4,8 @@
 // A store is written at the end of its data phase, so that dm_kill can still stop it. If a load
 // needs the RAM port in that cycle the store waits in a one-entry buffer, where loads see it. wait_i / wait_d stretch the data phases (tests).
 `include "af2_pkg.sv"
-module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter logic [39:0] BASE = 40'h00_8000_0000) (
+module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter logic [39:0] BASE = 40'h00_8000_0000,
+                                          parameter MEMFILE = "") (
   input  wire         clk, rst, wait_i, wait_d,
   input  wire         if_req, if_sign,
   input  wire  [38:0] if_va,
@@ -25,6 +26,7 @@ module af2_tcm import af2_pkg::*; #(parameter int unsigned AW = 17, parameter lo
   output wire         cm_done
 );
   (* ram_style = "block" *) logic [63:0] mem [0:(1<<(AW-3))-1] /*verilator public_flat_rw*/;
+  initial if (MEMFILE != "") $readmemh(MEMFILE, mem);
 
   // ---- instruction side --------------------------------------------------------
   logic [63:0] iq;
