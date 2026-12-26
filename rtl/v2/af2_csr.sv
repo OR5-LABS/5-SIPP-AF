@@ -1,8 +1,8 @@
 // af2_csr.sv - machine, supervisor and user level CSRs with trap delegation. Traps arrive from
 // registers one cycle after they are detected. MMU=0: satp is read-only zero and SUM does not exist.
-// No PMP registers yet.
+// PMP=1: 8 entries with a 4 KB grain; the checks are done where physical addresses are known.
 `include "af2_pkg.sv"
-module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, parameter bit MMU = 1'b0) (
+module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, parameter bit MMU = 1'b0, parameter bit PMP = 1'b0) (
   input  wire         clk, rst,
   input  wire  [11:0] addr,
   output logic [63:0] rdata,
@@ -18,6 +18,9 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   output wire  [1:0]  priv_o, priv_d_o,   // current mode; mode of loads and stores (MPRV)
   output wire         tvm_o, tw_o, tsr_o, sum_o, mxr_o,
   output wire  [63:0] satp_o,
+  output wire  [7:0][7:0]  pmpcfg,
+  output wire  [7:0][53:0] pmpaddr,      // as written; readers see the grain
+  output logic        pmp_upd,
   output wire  [2:0]  cnt_ok,         // cycle, time, instret readable at this privilege
   input  wire         retire,
   input  wire  [63:0] time_i,
@@ -37,6 +40,18 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   logic [4:0]  mcause, scause;                // {interrupt, code}: holds every cause this core has
   logic [2:0]  mcen, scen;
   logic        satp_m; logic [15:0] asid; logic [43:0] ppn;
+  logic [7:0][7:0]  pcfg;
+  logic [7:0][53:0] padr;
+  assign pmpcfg = PMP ? pcfg : '0;
+  assign pmpaddr = PMP ? padr : '0;
+  // stored form of a configuration byte: bits 6:5 are reserved, W needs R, NA4 becomes NAPOT
+  function automatic logic [7:0] cfg_legal(input logic [7:0] c);
+    cfg_legal = {c[7], 2'b00, c[4], c[3] | c[4], c[2], c[1] & c[0], c[0]};
+  endfunction
+  wire [2:0]  pi = addr[2:0];
+  // a locked entry protects its address; a locked TOR entry also the address below it
+  wire        pa_lock = pcfg[pi][7] || (pi != 3'd7 && pcfg[pi + 3'd1][7] && pcfg[pi + 3'd1][4:3] == 2'b01);
+  wire [53:0] pa_rd   = pcfg[pi][4] ? {padr[pi][53:9], 9'h1FF} : {padr[pi][53:10], 10'd0};
 
   wire [63:0] mstatus = {28'd0, 2'b10, 2'b10, 9'd0, tsr, tw, tvm, mxr, sum, mprv, 4'd0, mpp, 2'd0, spp, mpie, 1'b0, spie, 1'b0, mie, 1'b0, sie, 1'b0};
   wire [63:0] sstatus = {30'd0, 2'b10, 12'd0, mxr, sum, 9'd0, spp, 2'd0, spie, 3'd0, sie, 1'b0};
@@ -61,6 +76,8 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
     12'h302: rdata = {48'd0, medeleg};                    12'h303: rdata = pos(dlg);
     12'hB00, 12'hC00: rdata = cycle;                      12'hC01: rdata = time_i;
     12'hB02, 12'hC02: rdata = instret;                    12'hF14: rdata = HART_ID;
+    12'h3A0: rdata = pmpcfg;
+    12'h3B0, 12'h3B1, 12'h3B2, 12'h3B3, 12'h3B4, 12'h3B5, 12'h3B6, 12'h3B7: rdata = PMP ? {10'd0, pa_rd} : 64'd0;
     default: rdata = 64'd0;               // implemented as read-only zero, or absent (decided in ID)
   endcase
 
@@ -86,6 +103,18 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   assign mepc_o = mepc; assign sepc_o = sepc; assign priv_o = priv; assign priv_d_o = mprv ? mpp : priv;
   assign tvm_o = tvm; assign tw_o = tw; assign tsr_o = tsr; assign sum_o = sum; assign mxr_o = mxr;
   assign cnt_ok = {3{priv == PRV_M}} | (mcen & ({3{priv == PRV_S}} | scen));
+
+  // CSRRS/CSRRC on pmpaddr act on the value read, so the grain bits can change the stored ones
+  always_ff @(posedge clk) begin
+    pmp_upd <= PMP && !rst && we && addr[11:5] == 7'b0011101;
+    if (rst) begin pcfg <= '0; padr <= '0; end
+    else if (PMP && we) begin
+      if (addr == 12'h3A0) begin
+        for (int i = 0; i < 8; i++) if (!pcfg[i][7]) pcfg[i] <= cfg_legal(nv[8*i +: 8]);
+      end
+      if (addr[11:3] == 9'h076 && !pa_lock) padr[pi] <= nv[53:0];
+    end
+  end
 
   always_ff @(posedge clk) begin
     if (rst) begin
