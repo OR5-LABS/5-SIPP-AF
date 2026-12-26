@@ -59,6 +59,7 @@ module five_sipp_af_smp #(
         .imem_addr(imem_addr[gi]), .imem_rdata(imem_rdata[gi]),
         .dmem_addr(dmem_addr[gi]), .dmem_wdata(dmem_wdata[gi]),
         .dmem_be(dmem_be[gi]), .dmem_we(dmem_we[gi]), .dmem_re(dmem_re[gi]),
+        .dmem_fast_ok(1'b0), .dmem_fast_rdata(64'h0),
         .dmem_rdata(dmem_rdata[gi]), .dmem_valid(dmem_valid[gi]),
         .mtip(1'b0), .msip(1'b0), .meip(1'b0), .seip(1'b0),
         .time_i(64'h0),

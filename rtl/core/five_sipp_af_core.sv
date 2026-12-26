@@ -7,7 +7,8 @@
 
 module five_sipp_af_core
   import five_sipp_af_pkg::*;
-#(parameter RESET_ADDR = 64'h0, parameter int HART_ID = 0)
+#(parameter RESET_ADDR = 64'h0, parameter int HART_ID = 0,
+  parameter bit FAST_STORE = 0)       // 1: bus never refuses a write
 (
   input  logic        clk, rst,
   output logic [63:0] imem_addr,
@@ -18,6 +19,9 @@ module five_sipp_af_core
   output logic        dmem_we,
   output logic        dmem_re,
   input  logic [63:0] dmem_rdata,
+  // optional same-cycle (falling-edge) read path for plain loads
+  input  logic        dmem_fast_ok,
+  input  logic [63:0] dmem_fast_rdata,
   input  logic        dmem_valid,
   input  logic        mtip, msip, meip, seip,
   input  logic [63:0] time_i,           // Sstc: machine time for stimecmp compare
@@ -184,6 +188,58 @@ module five_sipp_af_core
 
   logic [31:0] fetched_instr;
   assign fetched_instr = is_rvc ? expanded_instr : imem_rdata;
+
+  // --------------------------------------------------------------------------
+  // IF-stage prediction.  JAL / Bxx targets come from the fetched instruction,
+  // Bxx direction from 2-bit counters, returns from a return-address stack; the
+  // BTB serves other indirect jumps only.  EX checks every prediction.
+  // --------------------------------------------------------------------------
+  logic        btb_taken;
+  logic [63:0] btb_tgt;
+  logic [1:0]  bht [0:255];
+  logic [63:0] ras [0:7];
+  logic [2:0]  ras_ptr;
+  logic [3:0]  ras_cnt;
+  wire f_jal   = fetched_instr[6:0] == 7'b1101111;
+  wire f_jalr  = fetched_instr[6:0] == 7'b1100111;
+  wire f_br    = fetched_instr[6:0] == 7'b1100011;
+  wire rd_link = (fetched_instr[11:7]  == 5'd1) || (fetched_instr[11:7]  == 5'd5);
+  wire rs_link = (fetched_instr[19:15] == 5'd1) || (fetched_instr[19:15] == 5'd5);
+  wire f_ret   = f_jalr && rs_link && !rd_link;
+  wire f_call  = (f_jal || f_jalr) && rd_link;
+  wire ras_hit = f_ret && (ras_cnt != 4'd0);
+  wire [63:0] f_imm = f_jal
+    ? {{44{fetched_instr[31]}}, fetched_instr[19:12], fetched_instr[20], fetched_instr[30:21], 1'b0}
+    : {{52{fetched_instr[31]}}, fetched_instr[7], fetched_instr[30:25], fetched_instr[11:8], 1'b0};
+  wire [63:0] f_seq_pc = pc_if + (is_rvc ? 64'd2 : 64'd4);
+
+  assign bpred_predicted_taken  = !if_page_fault &&
+      (f_jal || (f_br && bht[pc_if[8:1]][1]) || ras_hit || (f_jalr && btb_taken));
+  assign bpred_predicted_target = (f_jal || f_br) ? pc_if + f_imm
+                                : ras_hit ? ras[ras_ptr - 3'd1] : btb_tgt;
+
+  always_ff @(posedge clk) begin
+    if (rst) begin
+      ras_ptr <= 3'd0; ras_cnt <= 4'd0;
+    end else if (!full_stall && !ex_redirect && !stall_if && !if_page_fault) begin
+      if (f_call) begin
+        ras[ras_ptr] <= f_seq_pc;
+        ras_ptr      <= ras_ptr + 3'd1;
+        if (ras_cnt != 4'd8) ras_cnt <= ras_cnt + 4'd1;
+      end else if (ras_hit) begin
+        ras_ptr <= ras_ptr - 3'd1;
+        ras_cnt <= ras_cnt - 4'd1;
+      end
+    end
+  end
+
+  initial for (int i = 0; i < 256; i++) bht[i] = 2'b01;   // weakly not-taken
+  always_ff @(posedge clk)
+    if (!rst && idex_valid && idex_ctrl.is_branch && !full_stall) begin
+      if (branch_taken) begin
+        if (bht[idex_pc[8:1]] != 2'b11) bht[idex_pc[8:1]] <= bht[idex_pc[8:1]] + 2'b01;
+      end else if (bht[idex_pc[8:1]] != 2'b00) bht[idex_pc[8:1]] <= bht[idex_pc[8:1]] - 2'b01;
+    end
 
   // ==========================================================================
   // IF/ID register
@@ -1358,9 +1414,23 @@ module five_sipp_af_core
 
   // Non-AMO op: done when its single access completes.
   // AMO op: done only when the WRITE phase (amo_phase==AMO_WR) completes.
+  // FAST_STORE: a plain store is finished in the cycle it drives the write
+  // (dmem_we already implies translation settled and no fault).  Only for a
+  // bus that accepts every write at once, so not for the SMP arbiter.
+  logic fast_store_done;
+  assign fast_store_done = FAST_STORE && exmem_valid && exmem_ctrl.mem_write &&
+                           !exmem_ctrl.mem_read && !exmem_ctrl.is_cboz && !is_sc &&
+                           dmem_we && !mmu_walker_re;
+
+  logic fast_load_done;
+  assign fast_load_done = dmem_fast_ok && exmem_valid && exmem_ctrl.mem_read &&
+                          !exmem_ctrl.mem_write && !is_amo_rmw && !is_lr && !is_sc &&
+                          !exmem_ctrl.is_cboz && dmem_re && !mmu_walker_re &&
+                          !imm_walker_re && !mem_wait_q;
+
   assign mem_op_done = is_amo_rmw
                      ? (mem_phase_done && amo_phase == AMO_WR)
-                     : (mem_is_access && mem_phase_done);
+                     : ((mem_is_access && mem_phase_done) || fast_store_done || fast_load_done);
 
   // mem_stall holds the pipeline until the CPU's own dmem transaction completes.
   // cbo.zero holds via its own multi-beat FSM (cboz_stall).
@@ -1632,7 +1702,9 @@ module five_sipp_af_core
   // (amo_old) -- the memory value BEFORE the RMW, which is the architected rd
   // result -- captured during the READ phase and held through the WRITE phase.
   logic [63:0] mem_rdata_for_wb;
-  assign mem_rdata_for_wb = is_amo_rmw ? amo_old : dmem_rdata;
+  logic [63:0] mem_load_data;
+  assign mem_load_data    = fast_load_done ? dmem_fast_rdata : dmem_rdata;
+  assign mem_rdata_for_wb = is_amo_rmw ? amo_old : mem_load_data;
 
   always_ff @(posedge clk) begin
     if (rst) begin
@@ -1646,10 +1718,10 @@ module five_sipp_af_core
       memwb_fp_flags <= 5'h0; memwb_fp_flag_v <= 1'b0;
     end else if (full_stall) begin
       // While stalling, latch the loaded data as soon as it is valid.  For a
-      // plain load this is dmem_rdata; for an AMO it is the latched old value
+      // plain load this is mem_load_data; for an AMO it is the latched old value
       // (which is stable once the READ phase has completed).
       if (dmem_valid && exmem_ctrl.mem_read && !is_amo_rmw)
-        memwb_mem_rdata_raw <= dmem_rdata;
+        memwb_mem_rdata_raw <= mem_load_data;
       else if (is_amo_rmw)
         memwb_mem_rdata_raw <= amo_old;
     end else begin
@@ -1667,16 +1739,16 @@ module five_sipp_af_core
       memwb_addr_lsb      <= mem_addr[2:0];
       memwb_reg_write     <= exmem_ctrl.reg_write && !mem_trap_en;
       // FP writeback: destination is the F regfile.  FLD's datum resolves in
-      // MEM (raw dmem_rdata, full 64-bit DWORD); arith/FMV.D.X carry their
+      // MEM (raw mem_load_data, full 64-bit DWORD); arith/FMV.D.X carry their
       // EX-stage FP result forward.
       memwb_fp_reg_write  <= exmem_ctrl.fp_reg_write && exmem_valid && !mem_trap_en;
       memwb_fp_rd         <= exmem_rd;
       memwb_fp_result     <= (exmem_ctrl.is_load)
                              ? (exmem_ctrl.fp_sp_load
                                 // FLW: NaN-box the addr[2]-selected 32-bit word
-                                ? {32'hFFFF_FFFF, (mem_addr[2] ? dmem_rdata[63:32]
-                                                               : dmem_rdata[31:0])}
-                                : dmem_rdata)                              // FLD: 64-bit
+                                ? {32'hFFFF_FFFF, (mem_addr[2] ? mem_load_data[63:32]
+                                                               : mem_load_data[31:0])}
+                                : mem_load_data)                              // FLD: 64-bit
                              : exmem_fp_result;
       // FMV.X.D result (integer destination) rides the piped ex_result value.
       memwb_fpu_int_result <= exmem_result;
@@ -1767,8 +1839,8 @@ module five_sipp_af_core
   five_sipp_af_bpred u_bpred (
     .clk(clk), .rst(rst),
     .lookup_pc        (pc_if),
-    .predicted_taken  (bpred_predicted_taken),
-    .predicted_target (bpred_predicted_target),
+    .predicted_taken  (btb_taken),
+    .predicted_target (btb_tgt),
     .upd_valid        (bpred_upd_valid),
     .upd_pc           (idex_pc),
     .upd_taken        (bpred_upd_taken),
@@ -1781,15 +1853,7 @@ module five_sipp_af_core
     bpred_upd_taken = 1'b0;
     bpred_upd_target = 64'h0;
     if (idex_valid && !full_stall) begin
-      if (idex_ctrl.is_branch) begin
-        bpred_upd_valid  = 1'b1;
-        bpred_upd_taken  = branch_taken;
-        bpred_upd_target = branch_target;
-      end else if (idex_ctrl.is_jal) begin
-        bpred_upd_valid  = 1'b1;
-        bpred_upd_taken  = 1'b1;
-        bpred_upd_target = eff_alu_result;
-      end else if (idex_ctrl.is_jalr) begin
+      if (idex_ctrl.is_jalr) begin
         bpred_upd_valid  = 1'b1;
         bpred_upd_taken  = 1'b1;
         bpred_upd_target = jalr_target;

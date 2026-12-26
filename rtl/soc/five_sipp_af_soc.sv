@@ -42,7 +42,8 @@ module five_sipp_af_soc #(
   logic mtip, msip, meip, seip;
   logic [63:0] clint_mtime;            // Sstc: mtime from CLINT into the core
 
-  five_sipp_af_core #(.RESET_ADDR(64'h0)) u_core (
+  five_sipp_af_core #(.RESET_ADDR(64'h0), .FAST_STORE(1'b1)) u_core (
+    .dmem_fast_ok(iram_sel || dram_sel), .dmem_fast_rdata(iram_sel ? iram_fast : dram_fast),
     .clk(clk), .rst(rst),
     .imem_addr(imem_addr), .imem_rdata(imem_rdata),
     .dmem_addr(dmem_addr), .dmem_wdata(dmem_wdata),
@@ -57,6 +58,7 @@ module five_sipp_af_soc #(
   );
 
   // Address decode
+  logic [63:0] iram_fast, dram_fast;
   logic iram_sel, dram_sel, uart_sel, clint_sel, plic_sel, tohost_sel;
   logic keccak_sel, trng_sel, ntt_sel;
   always_comb begin
@@ -89,7 +91,7 @@ module five_sipp_af_soc #(
     .a_addr(imem_addr), .a_rdata(imem_rdata),
     .b_addr(dmem_addr), .b_wdata(dmem_wdata), .b_be(dmem_be),
     .b_we(dmem_we && iram_sel), .b_re(dmem_re && iram_sel),
-    .b_rdata(iram_b_rdata), .b_valid(iram_b_valid)
+    .b_rdata(iram_b_rdata), .b_valid(iram_b_valid), .b_rdata_n(iram_fast)
   );
 
   // DRAM
@@ -100,7 +102,7 @@ module five_sipp_af_soc #(
     .a_addr(64'h0), .a_rdata(/*unused*/),
     .b_addr(dmem_addr), .b_wdata(dmem_wdata), .b_be(dmem_be),
     .b_we(dmem_we && dram_sel), .b_re(dmem_re && dram_sel),
-    .b_rdata(dram_b_rdata), .b_valid(dram_b_valid)
+    .b_rdata(dram_b_rdata), .b_valid(dram_b_valid), .b_rdata_n(dram_fast)
   );
 
   // UART

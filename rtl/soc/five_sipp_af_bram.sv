@@ -20,7 +20,8 @@ module five_sipp_af_bram #(
   input  logic        b_we,
   input  logic        b_re,
   output logic [63:0] b_rdata,
-  output logic        b_valid
+  output logic        b_valid,
+  output logic [63:0] b_rdata_n     // same-cycle read, clocked on the falling edge
 );
 
   (* ram_style = "block" *)
@@ -53,6 +54,8 @@ module five_sipp_af_bram #(
     end
     if (b_re) b_rdata <= mem[b_word_addr];
   end
+
+  always_ff @(negedge clk) b_rdata_n <= mem[b_word_addr];
 
   always_ff @(posedge clk) begin
     b_valid <= b_re | b_we;
