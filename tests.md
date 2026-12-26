@@ -89,30 +89,7 @@ All performance numbers reported below represent **measured execution values** e
 | **CoreMark 1.0** (10 iterations) | `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **2.87 CoreMark/MHz** |
 | **Dhrystone 2.1** | `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`, linker relaxation on | **1.65 DMIPS/MHz** |
 
-The tables in the rest of this section are for the previous core, built with `-O2`.
-
-### 1. Measured Industry Benchmarks
-
-| Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **CoreMark 1.0** | 10 iterations (`seed: 0xe9f5`) | 4,945,561 | 3,147,299 | 1.571 | **2.02 CoreMark/MHz** (CRC: `0xfcaf`) | **PASS** |
-| **Dhrystone 2.1** | 1,000 runs | 516,501 | 272,031 | 1.899 | **1.14 DMIPS/MHz** (57.00 DMIPS) | **PASS** |
-
-### 1a. Detailed Benchmark Results
-
-Simulation at a 50 MHz equivalent clock; cycle counts taken from the benchmark UART output.
-
-| Metric | CoreMark 1.0 (10 iter) | CoreMark 1.0 (1,000 iter) | Dhrystone 2.1 (1,000 runs) |
-| :--- | :---: | :---: | :---: |
-| Total execution cycles | 4,945,561 | not recorded | 516,501 |
-| Cycles per iteration | 494,556 | 488,795 | 516 |
-| Iterations / sec (50 MHz) | 101.1 | not recorded | 96,805 |
-| DMIPS (50 MHz) | n/a | n/a | 55.09 |
-| **Score** | **2.02 CoreMark/MHz** | **2.05 CoreMark/MHz** | **1.14 DMIPS/MHz** |
-
-Toolchain: `-O2`, `rv64imac_zicsr`, `lp64`. CoreMark CRC validated.
-
-### 2. Workload Scope & Repertoire Disclosures
+### 1. Workload Scope & Repertoire Disclosures
 
 | Workload Domain | Candidate Benchmark | Status in Repository Repertoire | Architectural Context |
 | :--- | :--- | :---: | :--- |
