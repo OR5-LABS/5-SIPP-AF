@@ -82,6 +82,15 @@ Official `riscv-arch-test` v2.7.4 (reference signatures from the upstream suite)
 
 All performance numbers reported below represent **measured execution values** extracted directly from cycle-accurate RTL simulation runs. Workloads not implemented in the repository repertoire are explicitly marked as *Not in bare-metal test repertoire*:
 
+### Current core (RTL simulation)
+
+| Benchmark | Flags (GCC 14.2, `rv64imac_zicsr`, `lp64`) | Score |
+| :--- | :--- | :---: |
+| **CoreMark 1.0** (10 iterations) | `-O3 -funroll-all-loops -finline-limit=10000 --param max-inline-insns-auto=200 -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2` | **2.87 CoreMark/MHz** |
+| **Dhrystone 2.1** | `-O3 -fno-inline -mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2`, linker relaxation on | **1.65 DMIPS/MHz** |
+
+The tables in the rest of this section are for the previous core, built with `-O2`.
+
 ### 1. Measured Industry Benchmarks
 
 | Benchmark Workload | Parameters / Run Count | Total Cycles | Retired Instructions | Workload CPI | Measured Score | Status |
@@ -122,11 +131,11 @@ Toolchain: `-O2`, `rv64imac_zicsr`, `lp64`. CoreMark CRC validated.
 | **RAW Dependent ALU Chain** | `1.00 cyc (Bypassed)` | `1.00 cyc` | Operand forwarding into EX from the EX/MEM and MEM/WB results (and WB write-back data) | **PASS** |
 | **Upper Immediate (LUI, AUIPC)** | `1.00 cyc` | `1.00 cyc` | Single-cycle decode/execute datapath | **PASS** |
 | **Conditional Branch (Fall-Through)** | `1.00 cyc` | `1.00 cyc` | Zero-bubble fall-through execution | **PASS** |
-| **Conditional Branch (Taken)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | BTB + bimodal prediction at IF; a misprediction is resolved in EX with an IF/ID and ID/EX flush and PC redirect | **PASS** |
-| **Unconditional Jump (JAL, JALR)** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Target predicted via BTB at IF; mismatch resolved in EX with flush and redirect | **PASS** |
-| **Load Throughput (0-wait SRAM)** | `1.00 cyc` | `1.00 cyc` | Synchronous single-cycle memory interface | **PASS** |
+| **Conditional Branch (Taken)** | `1.00 - 3.00 cyc` | `1.00 - 3.00 cyc` | Predicted in IF (2-bit counters); EX redirects only on misprediction | **PASS** |
+| **Unconditional Jump (JAL, JALR)** | `1.00 - 3.00 cyc` | `1.00 - 3.00 cyc` | JAL and returns predicted in IF, other JALR via BTB; mismatch resolved in EX | **PASS** |
+| **Load Throughput (0-wait SRAM)** | `1.00 cyc` | `1.00 cyc` | Single-core SoC returns plain loads in the same cycle through a falling-edge BRAM read | **PASS** |
 | **Load-Use Data Hazard** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | Load-use hazard unit stalls IF/ID and inserts a bubble in ID/EX | **PASS** |
-| **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Direct dmem write from MEM (no store buffer); pipeline holds until dmem_valid | **PASS** |
+| **Store Throughput** | `1.00 cyc` | `1.00 cyc` | Plain stores finish in the cycle they drive the write (`FAST_STORE`, single-core SoC) | **PASS** |
 | **CSR Read / Write Access** | `1.00 - 2.00 cyc` | `1.00 - 2.00 cyc` | CSR file (`five_sipp_af_csr`); FP flags accumulated in EX so a following fsflags/csrr sees them | **PASS** |
 | **Hardware Multiplier** | `1.00 - 3.00 cyc (DSP backed)` | `1.00 - 3.00 cyc` | Combinational `*` multiplier in the EX-stage ALU (mapped to DSP48 slices); no separate multi-cycle unit | **PASS** |
 | **Hardware Divider / Remainder** | `32 - 64 cyc` | `32 - 64 cyc` | Iterative non-restoring divider (`five_sipp_af_div`); EX stalls until `done` | **PASS** |

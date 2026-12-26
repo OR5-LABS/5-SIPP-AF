@@ -24,7 +24,7 @@ A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Des
 | **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
 | **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
 | **Supervisor Timer** | Sstc `stimecmp` supervisor timer interrupt (exercised by the proto-kernel and SBI OS runs) |
-| **Branch Prediction** | 32-entry Branch Target Buffer (BTB) |
+| **Branch Prediction** | Direction counters (256 x 2-bit) and 8-entry return address stack in IF; 32-entry BTB for other indirect jumps |
 | **Floating-Point Unit** | Hardware IEEE 754-2008 single (`F`) and double (`D`) precision arithmetic |
 | **Virtual Memory** | Sv39 MMU with TLB and hardware page-table walker |
 | **Security & Cryptography** | Keccak-f[1600] accelerator, NTT engine, TRNG, 8-entry PMP |
@@ -47,6 +47,8 @@ A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Des
 
 ## Resource Utilization
 
+> Measured before the speed-up changes; not re-measured.
+
 Synthesized and characterized using **AMD Vivado 2023.2**. Designated target platform is **Xilinx Kintex-7** (`xc7k325t-ffg900-2`); out-of-context synthesis on **Artix-7 100T** (`xc7a100tcsg324-1`) confirms the core exceeds the 63,400-LUT Artix-7 100T capacity.
 
 | Target Device | LUTs | BRAM | DSP | LUT Utilization |
@@ -58,13 +60,14 @@ Synthesized and characterized using **AMD Vivado 2023.2**. Designated target pla
 
 ## Benchmark Metrics
 
-Measured in cycle-accurate Verilator simulation (cannot fit on Artix-7 100T due to 78,204 LUT requirement).
+Measured in cycle-accurate Verilator simulation (the core does not fit the Artix-7 100T). The faster load path reads block RAM on the falling clock edge and has **not** been timing analysed.
 
-| Benchmark | Simulation (Verilator @ 50 MHz eq.) |
-| :--- | :--- |
-| **CoreMark 1.0** (1,000 iter) | **2.05 CoreMark/MHz** |
-| **CoreMark 1.0** (10 iter) | **2.02 CoreMark/MHz** |
-| **Dhrystone 2.1** (1,000 runs) | **1.14 DMIPS/MHz** |
+| Benchmark | Current core | Previous core (same flags) |
+| :--- | :---: | :---: |
+| **CoreMark 1.0** (10 iterations) | **2.87 CoreMark/MHz** | 2.31 |
+| **Dhrystone 2.1** (no inlining) | **1.65 DMIPS/MHz** | 1.11 |
+
+Compiler flags are listed in tests.md.
 
 Detailed results: **[tests.md](tests.md)**
 
