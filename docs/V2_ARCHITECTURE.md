@@ -51,6 +51,26 @@ invalidates I. Uncached region below 0x8000_0000. Refill bus: AXI4, 64 bits, 8-b
 - One shared multi-cycle datapath for add, mul and fma in both formats; iterative div and sqrt.
   Full subnormal support, all five rounding modes. `kill` aborts an operation in progress.
 
+## Interface details (binding, agreed 2026-12-26)
+1. `if_req`/`dm_req` is a one-cycle address phase and is always accepted. The next request is issued only
+   in a cycle where the previous access has `valid`=1 or nothing is outstanding; exception: a redirect may
+   issue a new `if_req` while `if_valid`=0, and the new fetch replaces the old one. The cache holds the
+   outstanding address. `if_valid`/`if_rdata`/`if_fault` hold until the next `if_req`.
+2. `dm_op[2:0]`: 0 load, 1 store, 2 LR, 3 SC, 4 AMO; `dm_amo[4:0]` = funct5.
+3. Misaligned data: `dm_wdata`, `dm_be`, `dm_rdata` are rotated within the 64-bit lane by `va[2:0]`. When an
+   access crosses a doubleword, lanes >= `va[2:0]` belong to the first doubleword, the lower lanes to the
+   next one. The core traps line crossings (64 bytes) and misaligned atomics; the cache never sees them.
+4. `dm_kill` refers to the access in its data phase: no side effect, no `valid` needed, nothing outstanding
+   afterwards. A store or atomic must therefore not change the cache before the end of its data phase, and
+   an uncached access must not reach the bus before it can no longer be killed.
+5. `if_sign`/`dm_sign` = address bit 39. The core faults when bits 63:39 are not all equal. When translating,
+   the MMU checks bit 38 against sign; without translation sign=1 is an access fault.
+6. Core outputs: `satp[63:0]`, `if_priv[1:0]`, `dm_priv[1:0]` (MPRV applied), `sum`, `mxr`.
+7. `cm_req` (one pulse, issued when MEM is empty) with `cm_fencei`, `cm_sfence`, `cm_va`, `cm_asid`,
+   `cm_use_va`, `cm_use_asid`; the core waits for `cm_done` and then refetches.
+8. The core holds the `pmpcfg`/`pmpaddr` CSRs and exports them; the MMU checks physical addresses,
+   including page-table reads. 8 entries. The check logic counts against the MMU budget.
+
 ## Verification gates (each part, before integration)
 | Part | Gate |
 | :--- | :--- |
