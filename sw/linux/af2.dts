@@ -20,6 +20,8 @@
 	soc {
 		#address-cells = <2>; #size-cells = <2>; compatible = "simple-bus"; ranges;
 		finisher: test@100000 { compatible = "sifive,test1", "sifive,test0", "syscon"; reg = <0x0 0x100000 0x0 0x1000>; };
+		poweroff { compatible = "syscon-poweroff"; regmap = <&finisher>; offset = <0x0>; value = <0x5555>; };
+		reboot { compatible = "syscon-reboot"; regmap = <&finisher>; offset = <0x0>; value = <0x7777>; };
 		clint@2000000 { compatible = "sifive,clint0", "riscv,clint0"; reg = <0x0 0x2000000 0x0 0x10000>; interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>; };
 		plic: interrupt-controller@c000000 {
 			compatible = "sifive,plic-1.0.0", "riscv,plic0"; reg = <0x0 0xc000000 0x0 0x4000000>; #address-cells = <0>; #interrupt-cells = <1>;

@@ -1,5 +1,6 @@
-// bootrom.S - first code of the Linux SoC, at 0x1_0000. Prints a line on the UART (115200 8N1), then waits for
-// one of: 'j' = jump to 0x8000_0000 (memory already loaded), 'l' = load over the UART:
+// bootrom.S - first code of the Linux SoC, at 0x1_0000. Prints a banner on the UART (115200 8N1), checks the address
+// lines and the first 1 MB of the memory through the D-cache, then waits for one of: 'j' = jump to 0x8000_0000 (memory
+// already loaded), 'm' = check all 256 MB, 'l' = load over the UART:
 //   switch to 1.5 Mbaud and send 'R'; host sends length (8 bytes, little endian) and the image; the ROM answers with
 //   the 32-bit sum of all bytes (8 hex digits, newline) and waits again.
 // A simulation that fills the memory itself writes 0x424F4F54 ("BOOT") to 0x8FFF_FFF8: then the ROM jumps at once.
@@ -14,9 +15,20 @@ _start: li      s0, 0x10000000          // UART
         beq     t1, t2, go
         li      a0, 26                  // 48 MHz / 16 / 115200
         call    baud
-        la      a1, hello
+        lla     a1, hello
+        call    puts
+        call    lines
+        li      s6, 0x100000
+        call    memory
+menu:   lla     a1, help
         call    puts
 wait:   call    getc
+        li      t0, 'm'
+        bne     a0, t0, 1f
+        li      s6, 0x10000000
+        call    memory
+        j       menu
+1:
         li      t0, 'j'
         beq     a0, t0, go
         li      t0, 'l'
@@ -98,5 +110,97 @@ puts:   mv      s5, ra
         addi    a1, a1, 1
         j       1b
 2:      jr      s5
-hello:  .asciz "\r\n5-SIPP-AF v2 boot ROM: l = load, j = jump\r\n"
+// ---- memory checks. Report: address, expected and read value of the first error ------------------------------
+lines:  mv      s7, ra                  // a different word at every power of two from 8 bytes to 128 MB
+        lla     a1, t_line
+        call    puts
+        li      t0, 3
+        li      t3, 28
+1:      li      t1, 1
+        sll     t1, t1, t0
+        add     t1, t1, s1
+        sd      t1, 0(t1)
+        addi    t0, t0, 1
+        bne     t0, t3, 1b
+        sd      s1, 0(s1)
+        ld      s9, 0(s1)
+        mv      s8, s1
+        mv      s10, s1
+        bne     s9, s1, bad
+        li      t0, 3
+2:      li      t1, 1
+        sll     t1, t1, t0
+        add     s8, t1, s1
+        ld      s9, 0(s8)
+        mv      s10, s8
+        bne     s9, s8, bad
+        addi    t0, t0, 1
+        bne     t0, t3, 2b
+        j       good
+memory: mv      s7, ra                  // s6 bytes: address times a constant, written first, then read
+        lla     a1, t_mem
+        call    puts
+        srli    a0, s6, 20
+        call    hex
+        lla     a1, t_mb
+        call    puts
+        li      s11, 0x9E3779B97F4A7C15
+        add     t3, s1, s6
+        mv      t1, s1
+1:      mul     t2, t1, s11
+        sd      t2, 0(t1)
+        addi    t1, t1, 8
+        bne     t1, t3, 1b
+        mv      s8, s1
+2:      mul     s10, s8, s11
+        ld      s9, 0(s8)
+        bne     s9, s10, bad
+        addi    s8, s8, 8
+        bne     s8, t3, 2b
+good:   lla     a1, t_ok
+        call    puts
+        jr      s7
+bad:    lla     a1, t_bad
+        call    puts
+        mv      a0, s8
+        call    hex
+        lla     a1, t_exp
+        call    puts
+        mv      a0, s10
+        call    hex
+        lla     a1, t_got
+        call    puts
+        mv      a0, s9
+        call    hex
+        lla     a1, t_nl
+        call    puts
+        jr      s7
+hex:    mv      s3, ra                  // a0 as hexadecimal without leading zeros
+        mv      s2, a0
+        li      s4, 60
+1:      beqz    s4, 2f
+        srl     t0, s2, s4
+        bnez    t0, 2f
+        addi    s4, s4, -4
+        j       1b
+2:      srl     a0, s2, s4
+        andi    a0, a0, 15
+        li      t0, 10
+        blt     a0, t0, 3f
+        addi    a0, a0, 'a' - '0' - 10
+3:      addi    a0, a0, '0'
+        call    putc
+        addi    s4, s4, -4
+        bgez    s4, 2b
+        jr      s3
+hello:  .asciz "\r\n5-SIPP-AF v2 boot ROM\r\n"
+help:   .asciz "l = load, m = check 256 MB, j = jump\r\n"
+t_line: .asciz "DDR3 address lines: "
+t_mem:  .asciz "DDR3 data, 0x"
+t_mb:   .asciz " MB: "
+t_ok:   .asciz "ok\r\n"
+t_bad:  .asciz "FAILED at "
+t_exp:  .asciz ", expected "
+t_got:  .asciz ", read "
+t_nl:   .asciz "\r\n"
         .balign 8
