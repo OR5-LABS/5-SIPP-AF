@@ -4,7 +4,7 @@
 import subprocess, sys, os, shutil
 rtl, work = sys.argv[1:3]; seeds = int((sys.argv[3:] or [40])[0]); cyc = (sys.argv[4:] or ['200000'])[0]
 lo = int((sys.argv[5:] or [0])[0]); hi = int((sys.argv[6:] or [999])[0])
-D, I, T, W, P, TOP = ['af2_mem_%s.sv' % x for x in ('dcache', 'icache', 'tlb', 'walker', 'pmp', 'top')]
+D, I, T, W, P, TOP, V = ['af2_mem_%s.sv' % x for x in ('dcache', 'icache', 'tlb', 'walker', 'pmp', 'top', 'vtag')]
 M = [  # name, file, text (must occur once), replacement
  ('no forwarding from the store buffer', D, "wire       f0    = s0_v &&", "wire       f0    = 1'b0 &&"),
  ('no forwarding from the write of the last cycle', D, "wire       f1    = s1_v &&", "wire       f1    = 1'b0 &&"),
@@ -19,7 +19,7 @@ M = [  # name, file, text (must occur once), replacement
  ('miss does not wait for the last write-back', D, "if (!wbusy) begin ar_v <= 1'b1; ar_line", "if (1'b1) begin ar_v <= 1'b1; ar_line"),
  ('SC ignores the reservation address', D, "rs_v && (rs_a == m_pa[PA_W-1:6])", "rs_v"),
  ('SC keeps the reservation', D, "if (q_op == OP_SC) rs_v <= 1'b0;", ""),
- ('killed LR sets the reservation', D, "if (fast && !dm_kill && q_op == OP_LR)", "if (fast && q_op == OP_LR)"),
+ ('killed LR sets the reservation', D, "if (cfast && !dm_kill && q_op == OP_LR)", "if (cfast && q_op == OP_LR)"),
  ('refill error ignored', D, "tag_wd = {rl && !rerr,", "tag_wd = {rl,"),
  ('uncached atomics allowed', D, "(!main && (q_at || q_mis))", "(!main && q_mis)"),
  ('minu and maxu compare signed', D, "(q_amo[3] ? a_y[63] : a_x[63])", "a_x[63]"),
@@ -50,12 +50,28 @@ M = [  # name, file, text (must occur once), replacement
  ('I-cache not emptied by FENCE.I', TOP, "assign inv_req   = clean_done;\n", "assign inv_req   = clean_done;\n  // inv\n"),
  ('I-cache read during the last refill write', I, "st <= DRAIN; m_own", "st <= (q_v && !drop) ? REPLAY : RUN; m_own"),
  ('fetch result not dropped by a redirect', I, "ret_v <= 1'b0; m_own <= 1'b0; end\n    if (rst)", "ret_v <= 1'b0; end\n    if (rst)"),
+ ('killed slow store is written', D, "s0_v <= cfast && !dm_kill && q_op == OP_STORE", "s0_v <= cfast && q_op == OP_STORE"),
+ ('store in s1 lost for the check cycle', D, "else if (s1_v && s1.a == ra_q) st <= REPLAY;", "else if (1'b0) st <= REPLAY;"),
+ ('virtual tag: flush ignored', V, "{gen, key, 1'b1}) && on", "{rd[w][35:33], key, 1'b1}) && on"),
+ ('virtual tag: used while clearing', V, "{gen, key, 1'b1}) && on", "{gen, key, 1'b1})"),
+ ('virtual tag: entry gets the generation after a flush', V, "{gen_q, key,", "{gen, key,"),
+ ('virtual tag: second entry with the same key stays', V, "(set_way[w] || same_q[w])", "set_way[w]"),
+ ('virtual tag: store permission ignored', D, ".need_w(q_st)", ".need_w(1'b0)"),
+ ('virtual tag: privilege not compared, data', D, ".key({q_sign, q_trans, q_priv,", ".key({q_sign, q_trans, 2'b00,"),
+ ('virtual tag: privilege not compared, fetch', I, ".key({q_sign, q_trans, q_priv,", ".key({q_sign, q_trans, 2'b00,"),
+ ('virtual tag: stays when the line is replaced, data', D, ".clr(rl)", ".clr(1'b0)"),
+ ('virtual tag: stays when the line is replaced, fetch', I, ".clr(rl)", ".clr(1'b0)"),
+ ('virtual tag: satp write ignored, data', TOP, ".ctx_new(satp_new || perm_new)", ".ctx_new(perm_new)"),
+ ('virtual tag: satp write ignored, fetch', TOP, ".ctx_new(satp_new), .inv_req", ".ctx_new(1'b0), .inv_req"),
+ ('virtual tag: SUM and MXR change ignored', TOP, ".ctx_new(satp_new || perm_new)", ".ctx_new(satp_new)"),
+ ('virtual tag: FENCE.I does not clear them', I, "tlb_flush || ctx_new || inv_run", "tlb_flush || ctx_new"),
+ ('page-table read takes a virtual tag', D, "look && !pt && q_vt", "look && q_vt"),
  ('early instruction word from the wrong half', I, "hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; m_own", "hold <= r_d[31:0]; q_v <= 1'b0; m_own"),
 ]
 # faults that need a second place
 X = {'kill does not cancel the reply of a miss': (D, "wire         own  = m_own && !dm_kill;", "wire         own  = m_own;"),
      'I-cache not emptied by FENCE.I': (I, "(st == INIT)),\n", "((st == INIT) && !inv_run)),\n")}
-LAT = ['overlapping entries stay']
+LAT = ['overlapping entries stay', 'virtual tag: second entry with the same key stays']
 here = os.path.dirname(os.path.abspath(__file__)); missed = 0; n = 0
 for k, (name, f, a, b) in enumerate(M):
     if not lo <= k <= hi: continue
