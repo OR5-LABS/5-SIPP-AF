@@ -21,13 +21,13 @@ en = [i < 3 for i in range(32)]                       # CY, TM, IR
 p.update({
     "LRSC_FAIL_ON_NON_EXACT_LRSC": False, "LRSC_MISALIGNED_BEHAVIOR": "always raise misaligned exception",
     "WFI_U_MODE": True, "WFI_FINITE": True, "ASID_WIDTH": 16,
-    "SCOUNTENABLE_EN": en, "MCOUNTENABLE_EN": en, "HPM_COUNTER_EN": [False] * 32, "HPM_EVENTS": [], "MCOUNTINHIBIT_IMPLEMENTED": False,
+    "SCOUNTENABLE_EN": en, "MCOUNTENABLE_EN": en, "HPM_COUNTER_EN": [False] * 32, "MCOUNTINHIBIT_IMPLEMENTED": False,
     "STVEC_BASE_ALIGNMENT_VECTORED": 4, "MTVEC_BASE_ALIGNMENT_VECTORED": 4,
     "MARCHID_IMPLEMENTED": False, "MIMPID_IMPLEMENTED": False, "VENDOR_ID_BANK": 0, "VENDOR_ID_OFFSET": 0,
     "NUM_PMP_ENTRIES": 16, "NUM_USABLE_PMP_ENTRIES": 8, "PMP_GRANULARITY": 12, "PMA_GRANULARITY": 12,
     "MEDELEG_DELEGATABLE": [bool(0xB3FE >> i & 1) for i in range(64)],
 })
-for k in ("ARCH_ID_VALUE", "IMP_ID_VALUE"): p.pop(k, None)
+for k in ("ARCH_ID_VALUE", "IMP_ID_VALUE", "HPM_EVENTS"): p.pop(k, None)
 yaml.safe_dump(d, open(f"{out}/{name}.yaml", "w"), sort_keys=False)
 
 s = open(f"{src}/sail.json").read()
