@@ -14,7 +14,7 @@
 //     add, sub, mul                                   5
 //     fma                                             6
 //     div, sqrt                                      17 (S), 31 (D)
-//     + 3 when a multiplicand, dividend, divisor or radicand is subnormal
+//     + 4 when a multiplicand, dividend, divisor or radicand is subnormal
 //     + 2 when the result is below the normal range
 //
 // Handshake: `start` is accepted when `busy` is 0 (also in the cycle of `done`). `done` is
@@ -40,7 +40,7 @@ module af2_fpu
 
   // ---- operand unpacking -------------------------------------------------------
   typedef struct packed {
-    logic sgn; exp_t e; logic [52:0] m;  // value = m * 2^(e-52); m is not normalised for subnormals
+    logic sgn; exp_t e; logic [10:0] fe; logic [52:0] m;  // value = m * 2^(e-52); m is not normalised for subnormals
     logic zero, inf, nan, snan, sub;
   } num_t;
   function automatic num_t unpack(input logic [63:0] x, input logic d);
@@ -50,8 +50,8 @@ module af2_fpu
     ez = d ? (x[62:52] == 0) : (s[30:23] == 0);
     eo = d ? (&x[62:52])     : (&s[30:23]);
     mz = d ? (x[51:0] == 0)  : (s[22:0] == 0);
-    unpack.e = d ? (exp_t'({2'b0, x[62:53], x[52] | ez}) - 13'sd1023)
-                 : (exp_t'({5'b0, s[30:24], s[23] | ez}) - 13'sd127);
+    unpack.fe = d ? {x[62:53], x[52] | ez} : {3'b0, s[30:24], s[23] | ez};   // biased exponent, 1 for subnormals
+    unpack.e  = exp_t'({2'b0, unpack.fe}) - (d ? 13'sd1023 : 13'sd127);
     unpack.m    = {!ez, d ? x[51:0] : {s[22:0], 29'b0}};
     unpack.zero = ez && mz;  unpack.sub  = ez && !mz;
     unpack.inf  = eo && mz;  unpack.nan  = eo && !mz;
@@ -93,9 +93,10 @@ module af2_fpu
   wire        i_sgn  = (op == F_FROM_W) ? a[31] : (op == F_FROM_L) && a[63];
 
   // ---- state -------------------------------------------------------------------
-  typedef enum logic [3:0] { IDLE, PREA, PREB, MUL1, MUL2, ALIGN, ADD, ITER, NORM, DEN, ROUND, IALGN, IRND, IABS, SPEC } st_e;
+  typedef enum logic [4:0] { IDLE, PREA, PREB, PREC, MUL1, MUL2, ALIGN, ADD, ITER, NORM, DEN, ROUND, IALGN, IRND, IABS, SPEC } st_e;
   st_e st;
   fop_e        op_q;  logic fmt_q;  logic [2:0] rm_q;
+  (* max_fanout = 64 *) logic sub;                    // effective subtraction
   logic        sp, sd, sr;                             // signs: product, addend, result
   logic        fma_q, div_q, mul_q, add_q;
   logic [52:0] ma, mb, md;
@@ -216,8 +217,15 @@ module af2_fpu
   // ---- right shifter: addend alignment, subnormal results, float -> int ------------
   // addend: its msb starts 56 bits above the unit bit of the product; if it is larger still,
   // the product only matters as sticky and the frame follows the addend
-  wire exp_t  s_ae  = (st == IDLE) ? ua.e : (ea + eb);
-  wire exp_t  s_al  = s_ae - ((st == IDLE) ? ud.e : ed) + 13'sd56;
+  // for add and float -> int it comes from the biased exponents at the start, for fma from ea + eb;
+  // both limits are compared next to the subtraction, not after it
+  wire exp_t  s_d0  = exp_t'({2'b0, ua.fe}) - exp_t'({2'b0, ud.fe});
+  wire        s_n0  = ua.zero || (s_d0 < -13'sd56);
+  wire [7:0]  s_a0  = (s_d0 > 13'sd107) ? 8'd163 : (s_d0[7:0] + 8'd56);
+  wire exp_t  s_bk  = (fmt ? 13'sd1086 : 13'sd190) - exp_t'({2'b0, ua.fe});    // 63 - e
+  wire [7:0]  s_k   = (s_bk > 13'sd163) ? 8'd163 : s_bk[7:0];
+  wire exp_t  s_ep  = ea + eb;
+  wire exp_t  s_al  = s_ep - ed + 13'sd56;
   wire exp_t  s_dn  = (fmt_q ? -13'sd1022 : -13'sd126) - er;
   function automatic logic [7:0] clamp(input exp_t x); clamp = (x > 13'sd163) ? 8'd163 : x[7:0]; endfunction
   wire [54:0] s_src = (st == DEN) ? N[FW-1 -: 55] : (st == IALGN) ? {ma, 2'b0} : {md, 2'b0};
@@ -225,7 +233,6 @@ module af2_fpu
   wire        s_st  = |s_out[54:0] | (s_amt == 8'd163 && |s_src);
 
   // ---- adder -------------------------------------------------------------------------
-  wire          sub = sp ^ sd;
   wire [FW:0]   Pw  = {{(FW+1-106){1'b0}}, P};
   wire [FW:0]   Cw  = {sub, C ^ {FW{sub}}};
   wire [FW:0]   sA  = Pw + Cw + {{FW{1'b0}}, sub & !stC};   // P - C
@@ -303,10 +310,10 @@ module af2_fpu
       IDLE: if (start) begin
         op_q <= op; fmt_q <= fmt; rm_q <= rm; first <= 1'b1; den <= 1'b0; tiny <= 1'b0; z_sub <= 1'b0; stR <= 1'b0; stC <= 1'b0;
         ma <= ua.m; mb <= ub.m; md <= ud.m; ea <= ua.e; eb <= ub.e; ed <= ud.e;
-        sp <= sp0; sd <= sd0; sr <= is_i2f ? i_sgn : (is_sqrt ? 1'b0 : sp0);
+        sp <= sp0; sd <= sd0; sub <= sp0 ^ sd0; sr <= is_i2f ? i_sgn : (is_sqrt ? 1'b0 : sp0);
         pz <= ua.zero || (ub.zero && !is_add);
         fma_q <= is_fma; mul_q <= is_mul; add_q <= is_add; div_q <= is_div;
-        a_sgn <= ua.sgn; a_nan <= ua.nan; a_big <= ua.inf || (ua.e > 13'sd63);
+        a_sgn <= ua.sgn; a_nan <= ua.nan; a_big <= ua.inf || (ua.fe > (fmt ? 11'd1086 : 11'd190));
         qa <= {ua.sgn, ua.zero, ua.inf, ua.nan, ua.snan, ua.sub};
         qb <= {ub.sgn, ub.zero, ub.inf, ub.nan, ub.snan, ub.sub};
         qc <= {uc.sgn, uc.zero, uc.inf, uc.nan, uc.snan, uc.sub};
@@ -315,9 +322,9 @@ module af2_fpu
         rb <= fmt ? b : {{32{bs[31]}}, bs};
         pre  <= is_mul || is_fma || is_div || is_sqrt;
         P    <= {1'b0, ua.m, 52'b0};
-        R    <= {ua.m, 108'b0};  eref <= ua.e - 13'sd56;
-        al_lo <= ua.zero || (s_al < 0);
-        s_amt <= is_f2i ? clamp(13'sd63 - ua.e) : (ua.zero || (s_al < 0)) ? 8'd0 : clamp(s_al);
+        R    <= {ua.m, 108'b0};  eref <= exp_t'({2'b0, ua.fe}) - ((fmt ^ is_ff) ? 13'sd1079 : 13'sd183);
+        al_lo <= s_n0;
+        s_amt <= is_f2i ? s_k : s_n0 ? 8'd0 : s_a0;
         st <= is_i2f ? IABS : is_ff ? NORM : is_f2i ? IALGN : is_add ? ALIGN
             : (is_div || is_sqrt) ? ITER : (is_mul || is_fma) ? MUL1 : SPEC;
       end
@@ -328,14 +335,17 @@ module af2_fpu
 
       // normalise the operands of mul, fma, div, sqrt (only when one is subnormal)
       PREA: begin
-        ma <= Rn[FW-1 -: 53]; ea <= er_n; R <= {mb, 108'b0}; eref <= eb - 13'sd56; st <= PREB;
+        N <= Rn; er <= er_n; R <= {mb, 108'b0}; eref <= eb - 13'sd56; st <= PREB;
       end
       PREB: begin
-        mb <= Rn[FW-1 -: 53]; eb <= er_n; st <= (div_q || op_q == F_SQRT) ? ITER : MUL1;
+        ma <= N[FW-1 -: 53]; ea <= er; N <= Rn; er <= er_n; st <= PREC;
+      end
+      PREC: begin
+        mb <= N[FW-1 -: 53]; eb <= er; st <= (div_q || op_q == F_SQRT) ? ITER : MUL1;
       end
 
       MUL1: begin
-        ep <= s_ae; al_lo <= pz || (s_al < 0); s_amt <= (pz || (s_al < 0)) ? 8'd0 : clamp(s_al); st <= MUL2;
+        ep <= s_ep; al_lo <= pz || (s_al < 0); s_amt <= (pz || (s_al < 0)) ? 8'd0 : clamp(s_al); st <= MUL2;
       end
       MUL2: begin
         P <= prod; R <= {55'b0, prod}; eref <= ep;
@@ -361,6 +371,7 @@ module af2_fpu
 
       NORM: begin
         N <= Rn; er <= er_n; nz <= !r_zero;
+        if (div_q || op_q == F_SQRT) stR <= (rem != 0);
         st <= ROUND;
       end
       DEN: begin
@@ -402,14 +413,13 @@ module af2_fpu
     if (st == IDLE) begin
       rem <= is_div ? {6'b0, ua.m} : '0;
       rad <= ua.e[0] ? {ua.m, 1'b0} : {1'b0, ua.m};
-    end else if (st == PREB) begin
+    end else if (st == PREC) begin
       rem <= div_q ? {6'b0, ma} : '0;
       rad <= ea[0] ? {ma, 1'b0} : {1'b0, ma};
     end
     if (st == ITER && it == 5'd1) begin
       R    <= fmt_q ? {q1[54:0], t2[59], 105'b0} : {q1[26:0], t2[59], 133'b0};
       eref <= (div_q ? (ea - eb) : (ea >>> 1)) - 13'sd56;
-      stR  <= (t2[58:0] != 0);
     end
   end
 endmodule
