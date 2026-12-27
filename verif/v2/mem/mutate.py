@@ -72,7 +72,8 @@ M = [  # name, file, text (must occur once), replacement
 # faults that need a second place
 X = {'kill does not cancel the reply of a miss': (D, "wire         own  = m_own && !dm_kill;", "wire         own  = m_own;"),
      'I-cache not emptied by FENCE.I': (I, "(st == INIT)),\n", "((st == INIT) && !inv_run)),\n")}
-LAT = ['overlapping entries stay', 'virtual tag: second entry with the same key stays']
+LAT = ['overlapping entries stay', 'virtual tag: second entry with the same key stays', 'virtual tag: used while clearing',
+       'virtual tag: entry gets the generation after a flush']
 here = os.path.dirname(os.path.abspath(__file__)); missed = 0; n = 0
 for k, (name, f, a, b) in enumerate(M):
     if not lo <= k <= hi: continue

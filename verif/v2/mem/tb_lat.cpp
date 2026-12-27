@@ -61,5 +61,31 @@ int main(int c,char **v){ std::vector<int> ls; for(int i=1;i<c;i++) ls.push_back
       int k=0; while(store(V2+0x140,0x222)) if(++k>3){ puts("FAIL store keeps faulting"); exit(1); }
       idle(6); x=load(V2+0x140); if(x!=0x222&&x!=0x555){ printf("FAIL two lines answer: %lx\n",x); exit(1); }
       printf("  read-only page replaced without SFENCE.VMA: ok (%lx, %d faults before)\n",x,k); }
+    // Directed checks of rare protections in the TLB and the virtual tags (found missing by bug injection).
+    { auto store=[&](u64 va,u64 d){ t->dm_req=1; t->dm_va=va; t->dm_op=1; t->dm_size=3; t->dm_be=0xff; t->dm_wdata=d; tick(); t->dm_req=0; while(!t->dm_valid) tick(); int f=t->dm_fault; tick(); return f; };
+      auto load=[&](u64 va){ t->dm_req=1; t->dm_va=va; t->dm_op=0; t->dm_size=3; tick(); t->dm_req=0; while(!t->dm_valid) tick(); if(t->dm_fault){ puts("FAIL fault"); exit(1); } u64 d=t->dm_rdata; tick(); return d; };
+      auto fence=[&](bool fi){ t->cm_req=1; t->cm_sfence=1; t->cm_fencei=fi; tick(); t->cm_req=0; while(!t->cm_done) tick(); tick(); t->cm_fencei=0; };
+      auto pte=[&](u64 a,u64 v){ t->dm_priv=3; store(a,v); t->dm_priv=1; };
+      const u64 P=0xCF, T1=B+0x14000, T4=B+0x17000, V4=0xC0400000ULL; auto leaf=[&](u64 pa){ return ((pa>>12)<<10)|P; };
+      // (a) two TLB entries for one address: page 3 of a table, then the table becomes a 2 MB page. Old 0x80044000, new 0x80003000.
+      t->dm_priv=3; store(T4+3*8,leaf(B+0x44000)); store(T4+4*8,leaf(B+0x45000)); store(T1+2*8,((T4>>12)<<10)|1);
+      store(B+0x44180,0xa1); store(B+0x03180,0xa2); store(B+0x47180,0xbad); store(B+0x441c0,0xa3); store(B+0x031c0,0xa4); store(B+0x471c0,0xbad); t->dm_priv=1; fence(false);
+      if(load(V4+0x3180)!=0xa1){ puts("FAIL (a) old mapping"); exit(1); }
+      pte(T1+2*8,leaf(B)); load(V4+0x4200);                       // fills the 2 MB entry; the 4 KB entry of page 3 is still there
+      u64 x=load(V4+0x31c0); if(x!=0xa3&&x!=0xa4){ printf("FAIL two TLB entries mixed: %lx\n",x); exit(1); }
+      printf("  two TLB entries for one address: ok (%lx)\n",x);
+      // (b) a virtual tag that is as old as the generation counter is long, used while the tags are being cleared (set 63 is last)
+      pte(T1+2*8,((T4>>12)<<10)|1); fence(false); t->dm_priv=3; store(B+0x44fc0,0xb1); store(B+0x45fc0,0xb2); t->dm_priv=1; int bad=0;
+      for(int k=0;k<9;k++){ pte(T4+3*8,leaf(B+0x44000)); fence(false); if(load(V4+0x3fc0)!=0xb1||load(V4+0x3fc0)!=0xb1) bad|=1;
+        pte(T4+3*8,leaf(B+0x45000)); for(int i=0;i<8;i++) fence(false); if(load(V4+0x3fc0)!=0xb2) bad|=2; }
+      if(bad){ printf("FAIL old virtual tag used after 8 fences: %d\n",bad); exit(1); } puts("  virtual tags after 8 fences: ok");
+      // (c) a fetch lookup in the same cycle as the flush of SFENCE.VMA must not leave a tag with the old translation
+      t->dm_priv=3; store(B+0x44240,0xc1); store(B+0x45240,0xc2); store(B+0x44280,0xc5); store(B+0x45280,0xc6); t->dm_priv=1; fence(true); int hitc=0;
+      for(int d=0;d<14;d++){ pte(T4+3*8,leaf(B+0x44000)); fence(false); idle(150);
+        if(fetch(V4+0x3240)) {} if((t->if_rdata&0xff)!=0xc1){ puts("FAIL (c) old mapping"); exit(1); } fetch(V4+0x3280); idle(60);
+        pte(T4+3*8,leaf(B+0x45000)); idle(60); u64 sp=t->satp; t->satp=sp^(1ULL<<44); idle(2); t->satp=sp; idle(3);   // tags dropped, TLB kept
+        for(int c=0;c<40;c++){ t->cm_req=(c==8); t->cm_sfence=1; t->cm_fencei=0; t->if_req=(c==d); t->if_flush=(c==d); t->if_va=V4+0x3240; if(t->cm_done) hitc++; tick(); }
+        t->cm_req=0; t->if_req=0; t->if_flush=0; idle(100); fetch(V4+0x3240); if((t->if_rdata&0xff)!=0xc2){ printf("FAIL fetch uses the old translation after SFENCE.VMA (offset %d): %x\n",d,t->if_rdata); exit(1); } }
+      if(hitc!=14){ printf("FAIL (c) bench: %d fences\n",hitc); exit(1); } puts("  fetch lookup during SFENCE.VMA: ok"); }
     dacc(B+0x21040,0); u64 s0=now; int n=0; t->dm_op=0; t->dm_size=3; for(int i=0;i<64;i++){ t->dm_req=1; t->dm_va=B+0x21040+8*(i&7); tick(); n+=t->dm_valid; } t->dm_req=0; printf("  64 loads back to back: %lu cycles, %d answers\n",now-s0,n); delete t; }
 }
