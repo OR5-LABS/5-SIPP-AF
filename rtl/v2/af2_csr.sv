@@ -48,6 +48,7 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   logic [63:0] mtvec, stvec, mscratch, sscratch, mepc, sepc, mtval, stval, cycle, instret;
   logic [4:0]  mcause, scause;                // {interrupt, code}: holds every cause this core has
   logic [2:0]  mcen, scen;
+  logic        mfiom, sfiom;                  // envcfg.FIOM: must exist with Sv39; accesses are in order anyway
   logic        satp_m; logic [15:0] asid; logic [43:0] ppn;
   logic [7:0][7:0]  pcfg;
   logic [7:0][53:0] padr;
@@ -83,6 +84,7 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
     12'h144: rdata = pos(ip & dlg);                       12'h344: rdata = pos(ip);
     12'h001: rdata = {59'd0, fflags};                     12'h002: rdata = {61'd0, frm};
     12'h003: rdata = {56'd0, frm, fflags};
+    12'h30A: rdata = {63'd0, mfiom};                      12'h10A: rdata = {63'd0, sfiom};
     12'h180: rdata = satp_o;                              12'h301: rdata = MISA;
     12'h302: rdata = {48'd0, medeleg};                    12'h303: rdata = pos(dlg);
     12'hB00, 12'hC00: rdata = cycle;                      12'hC01: rdata = time_i;
@@ -132,7 +134,7 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
       priv <= PRV_M; mpp <= PRV_U; {sie, mie, spie, mpie, spp, mprv, sum, mxr, tvm, tw, tsr} <= '0;
       medeleg <= '0; mideleg <= '0; ie <= '0; {ssip, stip, seip_sw} <= '0;
       mtvec <= '0; stvec <= '0; mscratch <= '0; sscratch <= '0; mepc <= '0; sepc <= '0; mtval <= '0; stval <= '0;
-      mcause <= '0; scause <= '0; cycle <= '0; instret <= '0; mcen <= '0; scen <= '0; satp_m <= '0; asid <= '0; ppn <= '0; fs <= '0; frm <= '0; fflags <= '0;
+      mcause <= '0; scause <= '0; cycle <= '0; instret <= '0; mcen <= '0; scen <= '0; satp_m <= '0; asid <= '0; ppn <= '0; fs <= '0; frm <= '0; fflags <= '0; mfiom <= 1'b0; sfiom <= 1'b0;
     end else begin
       cycle <= cycle + 64'd1;
       if (fp_done) fflags <= fflags | fp_flags;
@@ -159,6 +161,8 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
         12'h001: begin fflags <= nv[4:0]; fs <= 2'd3; end
         12'h002: begin frm <= nv[2:0]; fs <= 2'd3; end
         12'h003: begin {frm, fflags} <= nv[7:0]; fs <= 2'd3; end
+        12'h30A: mfiom <= MMU && nv[0];
+        12'h10A: sfiom <= MMU && nv[0];
         12'h302: medeleg <= nv[15:0] & DELEG_MASK;
         12'h303: mideleg <= {nv[9], nv[5], nv[1]};
         12'h304: ie <= nvi;

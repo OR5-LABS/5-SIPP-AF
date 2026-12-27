@@ -34,7 +34,7 @@ s = open(f"{src}/sail.json").read()
 s = re.sub(r"\s//[^\n\"]*$", "", re.sub(r"^\s*//.*$", "", s, flags=re.M), flags=re.M)
 j = json.loads(s); b = j["base"]
 b["mcountinhibit"]["supported"] = False
-b["writable_fiom"] = False
+b["writable_fiom"] = True
 b["writable_hpm_counters"]["value"] = "0x0000_0000"
 b["scounteren_writable_bits"]["value"] = b["mcounteren_writable_bits"]["value"] = "0x0000_0007"
 b["mtvec"]["vectored"]["base_alignment"] = b["stvec"]["vectored"]["base_alignment"] = 2
