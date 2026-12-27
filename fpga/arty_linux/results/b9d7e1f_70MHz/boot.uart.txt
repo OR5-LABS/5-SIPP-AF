@@ -1,0 +1,5 @@
+
+5-SIPP-AF v2 boot ROM
+DDR3 address lines: ok
+DDR3 data, 0x1 MB: ok
+l = load, m = check 256 MB, j = jump
