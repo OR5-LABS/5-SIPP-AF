@@ -1,3 +1,12 @@
+> **This describes the earlier 5-SIPP-AF core (`rtl/core`, `rtl/soc`), which v2 (`rtl/v2`) replaces.** It is kept for the
+> record and is not maintained. Statements in it that were checked and are wrong or cannot be repeated:
+> - L1 caches and the AXI interconnect are in the repository but were never connected.
+> - The "TRNG" is a shift register with a fixed seed: its output is predictable and must not be used for keys.
+> - Single-precision results that should be subnormal are wrong (`tests/fpu/run_sp_subnormal.sh`, 5 of 5 cases).
+> - The sources do not synthesise in Vivado 2023.2 as committed. With the net types corrected, the core alone needs 68,591 LUTs
+>   and 71 DSPs, and its longest path is 496 ns (out-of-context synthesis estimate, Artix-7 -1).
+> - The core was never placed on a board. No Linux ran on it.
+
 # 5-SIPP-AF — Quantum-Safe, AI-Native RV64 SoC
 
 A SystemVerilog RV64 application-class core with native PQC and AI extensions. Built

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/ISA-RV64GC-green" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Extensions-Sv39%20%2B%20Zicsr%20%2B%20FPU-blue" alt="Extensions"/>
+  <img src="https://img.shields.io/badge/Linux-boots%20on%20Arty%20A7--100T-blue" alt="Linux"/>
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License"/>
   <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5" alt="LinkedIn Follow"/></a>
   <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?logo=google-chrome" alt="Visit or5.org"/></a>
@@ -12,143 +12,96 @@
 
 </div>
 
-A compact **RV64GC** 64-bit application-class core written in SystemVerilog. Designed to run modern operating systems, it features a 5-stage in-order pipeline, single/double-precision FPU (`F`/`D`), Sv39 virtual memory MMU with hardware page-table walker, Machine/Supervisor/User privilege modes, coherent dual-core SMP, and post-quantum cryptographic accelerators.
+A 64-bit RISC-V application core in SystemVerilog: RV64GC, five stages in order, machine, supervisor and user mode, Sv39,
+L1 caches. It boots Linux on a Digilent Arty A7-100T at 50 MHz with the board's DDR3.
 
----
+This README describes version 2 (`rtl/v2`). The earlier core is still in `rtl/core` and `rtl/soc`; see [The earlier core](#the-earlier-core).
 
-## Overview
+## Results
 
-| | |
-| :--- | :--- |
-| **ISA** | `RV64IMAFDC` (`RV64GC`) + `Zicsr` |
-| **Microarchitecture** | 5-stage in-order pipeline (`IF` → `ID` → `EX` → `MEM` → `WB`) |
-| **Privilege Modes** | Machine (M), Supervisor (S), User (U) |
-| **Supervisor Timer** | Sstc `stimecmp` supervisor timer interrupt (exercised by the proto-kernel and SBI OS runs) |
-| **Branch Prediction** | Direction counters (256 x 2-bit) and 8-entry return address stack in IF; 32-entry BTB for other indirect jumps |
-| **Floating-Point Unit** | Hardware single (`F`) and double (`D`) precision arithmetic; single precision is wrong for subnormal results (see Features) |
-| **Virtual Memory** | Sv39 MMU with TLB and hardware page-table walker |
-| **Security & Cryptography** | Keccak-f[1600] accelerator, NTT engine, TRNG, 8-entry PMP |
-| **Multicore / SMP** | Dual-hart coherent SMP with bus snooping and AMOs |
-| **Bus Interfaces** | AXI4-Lite master/slave interconnect with coherent L1 cache hierarchy |
-| **Target FPGA** | Xilinx Kintex-7 (`xc7k325t-ffg900-2`) / UltraScale+ *(exceeds Artix-7 100T)* |
+All figures are measured. Unless stated otherwise: commit `e01d000` of `rtl/v2`, Arty A7-100T (xc7a100t-1), 50 MHz, code and data
+in DDR3, 16 KB instruction cache and 16 KB data cache, GCC 14.2.0. Console logs: [fpga/arty_linux/results](fpga/arty_linux/results).
 
----
+| | rv64ima | rv64imac |
+| :--- | ---: | ---: |
+| CoreMark/MHz (2,500 iterations, 17 and 16 s) | 2.954 | 2.909 |
+| DMIPS/MHz (Dhrystone 2.1, no inlining, 2,000,000 runs) | 1.812 | 1.756 |
 
-## Features
+For comparison, published figures of SHAKTI C-class: CoreMark/MHz 2.84 (rv64imac) to 2.90 or 2.91 (rv64ima), DMIPS/MHz 1.68 to
+1.72. Those are its authors' numbers; we did not run that core. Compiler and memory system differ between the two.
 
-- **64-Bit Application Pipeline:** 5-stage in-order single-issue pipeline with full operand forwarding, hazard detection, hardware multiply/divide (`M`), atomics (`A`), and native 64-bit ALU operations
-- **Floating-Point (`F` & `D`):** Hardware `FADD`, `FSUB`, `FMUL`, `FDIV`, `FSQRT`, fused multiply-add, conversions, and all five rounding modes. Double precision handles subnormal operands and results. **Single precision is not IEEE 754 compliant for subnormal results:** `fmul.s` and `fmadd.s` flush them to zero, and `fadd.s` and `fsub.s` can return a wrong normal number (`tests/fpu/run_sp_subnormal.sh`: 5 of 5 cases wrong). This unit is being replaced (`docs/V2_ARCHITECTURE.md`)
-- **Sv39 Virtual Memory MMU:** 3-level page-table walker, associative TLB with `sfence.vma` invalidation, `mstatus.SUM`/`MXR` checks, and precise page-fault exceptions
-- **Dual-Hart Coherent SMP:** Symmetric dual-core instantiation with bus snooping for atomic `lr.d`/`sc.d` and AMO consistency
-- **Hardware Cryptography & PQC:** Memory-mapped Keccak-f[1600], NTT lattice cryptography accelerator, and TRNG entropy harvester
-- **Clean Synthesizable RTL:** Pure SystemVerilog with no proprietary IP, verified across Verilator and Vivado
+| Implementation, Vivado 2023.2 | LUT | DSP | Block RAM (36 Kb / 18 Kb) | Clock |
+| :--- | ---: | ---: | ---: | :--- |
+| Core with FPU, MMU, PMP and caches (`af2_top`) | 17,088 | 21 | 8 / 8 | |
+| of these: FPU | 5,127 | 9 | 0 | |
+| of these: caches, TLBs, page-table walker, PMP | 4,007 | 0 | 8 / 8 | |
+| Whole Linux system with DDR3 controller | 23,174 | 21 | 12 / 8 | 50 MHz, met with 1.16 ns to spare |
 
----
+The highest clock is not final. A quick place and route of a newer version of the core with block RAM reached 75.0 MHz; that version
+has not passed the full tests and has not run on a board.
 
-## Resource Utilization
+Linux 6.12.123 with OpenSBI 1.6 boots to user space. Its first process checks fork, page faults, copy on write, floating-point state across
+context switches, signals, timers, misaligned accesses and memory: 0 checks failed, on the board and in simulation.
 
-> Measured before the speed-up changes; not re-measured.
+## What is in it
 
-Synthesized and characterized using **AMD Vivado 2023.2**. Designated target platform is **Xilinx Kintex-7** (`xc7k325t-ffg900-2`); out-of-context synthesis on **Artix-7 100T** (`xc7a100tcsg324-1`) confirms the core exceeds the 63,400-LUT Artix-7 100T capacity.
+- **ISA:** RV64IMAFDC, Zicsr, Zifencei, Zicntr. Privileged architecture 1.12: M, S and U mode, trap delegation, vectored traps.
+- **Pipeline:** IF, ID, EX, MEM, WB, one instruction per cycle. Tagged branch predictor with three history lengths, 128-entry branch target
+  buffer, 8-entry return stack; a misprediction costs three cycles. An instruction that needs the result of the load or multiplication
+  just before it executes in MEM on a second ALU instead of waiting.
+- **Multiply and divide:** 64-bit multiplier in 12 DSP blocks, pipelined; divider with two bits per cycle and early end.
+- **FPU:** one shared datapath for single and double precision, fused multiply-add, division and square root, all five rounding modes,
+  subnormal operands and results. One operation at a time.
+- **MMU:** Sv39 with 4 KB, 2 MB and 1 GB pages, separate 8-entry TLBs, shared hardware walker, 16-bit ASID. The A and D bits are not set by
+  hardware: a clear bit gives a page fault (Svade).
+- **Caches:** 16 KB instruction and 16 KB write-back data cache, 4-way, 64-byte lines.
+- **PMP:** 8 entries, 4 KB grain, page-table reads included.
+- **Bus:** one AXI4 master, 64-bit data, 32-bit addresses.
 
-| Target Device | LUTs | BRAM | DSP | LUT Utilization |
-| :--- | :---: | :---: | :---: | :---: |
-| **Kintex-7** (`xc7k325t-ffg900-2`) | 78,204 | 0 | 71 | **24.0%** *(Production Target)* |
-| **Artix-7 100T** (`xc7a100tcsg324-1` OOC) | 78,204 | 0 | 71 | **123.4%** *(Exceeds 63,400 LUT limit)* |
+## What is not in it
 
----
+- **Accesses that cross a 64-byte line trap.** Software must emulate them; OpenSBI does. Misaligned accesses inside a line run in hardware,
+  misaligned atomics always trap.
+- **No debug module and no hardware breakpoints.** The trigger registers read as zero.
+- **A bus error on the write-back of a cache line is ignored.** Bus errors on reads and on uncached accesses give an access fault.
+- **One core only.** The caches do not watch the bus: other bus masters need software cache maintenance, for which there is only FENCE.I.
+- SFENCE.VMA empties both TLBs, whatever its operands are.
+- No event counters (`mhpmcounter` reads zero), no Sstc, no vector or bit-manipulation instructions, no cryptography.
+- Physical addresses above 32 bits give an access fault.
 
-## Benchmark Metrics
+## Verification
 
-Measured in cycle-accurate Verilator simulation (the core does not fit the Artix-7 100T). The faster load path reads block RAM on the falling clock edge and has **not** been timing analysed.
+Details, commands and open points: [tests.md](tests.md).
 
-| Benchmark | Current core | Previous core (same flags) |
-| :--- | :---: | :---: |
-| **CoreMark 1.0** (10 iterations) | **2.87 CoreMark/MHz** | 2.31 |
-| **Dhrystone 2.1** (no inlining) | **1.65 DMIPS/MHz** | 1.11 |
+## Using it
 
-Compiler flags are listed in tests.md.
+```
+rtl/v2/af2_top.sv          the core with its AXI4 port; af2_*.sv in the same directory belong to it
+docs/V2_ARCHITECTURE.md    interfaces between core, FPU and memory system
+fpga/arty_linux            Linux system for the Arty A7-100T: UART, PLIC, timer, boot ROM with serial loader
+fpga/arty_ddr              DDR3 controller (Xilinx MIG), clock crossing and memory test
+fpga/arty_bench            the core with block RAM, CoreMark and Dhrystone
+sw/linux                   kernel configuration, first process, device tree, firmware build
+verif                      test benches
+```
 
-Detailed results: **[tests.md](tests.md)**
-
----
-
-## Requirements
-
-| Tool | Version | Purpose |
-| :--- | :--- | :--- |
-| **Verilator** | 5.0 or later | Cycle-accurate RTL simulation |
-| **Python** | 3.10 or later | Test orchestration and FPU vector generation (`numpy`) |
-| **RISC-V GCC** | `riscv64-unknown-elf-*` or `riscv-none-elf-*` | RV64 bare-metal compilation |
-| **Vivado / Yosys** | 2023.2+ *(optional)* | Synthesis and FPGA implementation (Kintex-7 / UltraScale+) |
-
-Set `RISCV_TC=/path/to/toolchain/bin` to point at a non-`PATH` toolchain.
-
----
-
-## Build & Test
-
-A single top-level **Makefile** covers the most common workflows. For fine-grained control every action is also available directly through the shell runners.
-
-### Makefile targets
+Linux on the board, with Vivado 2023.2, a riscv64-linux-gnu GCC, and the sources of OpenSBI 1.6 and Linux 6.12:
 
 ```bash
-make              # compile Verilator simulator + run smoke test
-make fpu          # FPU unit verification (divsqrt, multiplier)
-make kernel       # multi-stage proto-kernel virtual-memory boot
-make sbi          # SBI runtime and supervisor mini-OS
-make smp          # dual-core coherent SMP tests
-make test         # full regression battery checked against tests/expected.txt
-make clean        # remove build and simulation artifacts
-make help         # list all targets
+bash fpga/arty_linux/rtl/mkrom.sh bootrom.mem
+vivado -mode batch -source fpga/arty_linux/build.tcl -tclargs $PWD build/arty $PWD/bootrom.mem
+bash sw/linux/build_kernel.sh <linux source> build/kernel
+bash sw/linux/build_fw.sh <opensbi source> build/kernel/k/arch/riscv/boot/Image build/fw
+python3 fpga/arty_linux/load.py /dev/ttyUSB1 build/fw/fw.bin       # then program build/arty/arty_linux.bit; loading takes about 35 s
 ```
 
-### All shell actions
+## The earlier core
 
-```bash
-./build.sh sim         # compile Verilator simulator and run smoke test
-./run_fpu_units.sh     # FPU unit tests (FDIV, FSQRT, FMUL)
-./run_protokernel.sh   # Sv39 MMU virtual-memory multi-stage boot
-./run_sbi.sh           # M-mode SBI + S-mode OS
-./run_smp.sh           # Dual-hart coherent SMP LR/SC atomic verification
-./run_tests.sh         # full regression battery checked against tests/expected.txt
-```
-
-Every script exits non-zero if a testbench reports `FAIL`, `TIMEOUT`, `MISMATCH`, or does not print its `PASS` verdict.
-
-For in depth results and per-test details: **[tests.md](tests.md)**.
-
----
-
-## Repository Layout
-
-```
-5-SIPP-AF/
-├── Makefile                    top-level build & test entry point
-├── build.sh                    Verilator compilation & smoke test runner
-├── run_fpu_units.sh            FPU unit-level verification (divsqrt, multiplier)
-├── run_protokernel.sh          Sv39 virtual-memory proto-kernel test runner
-├── run_sbi.sh                  SBI runtime & supervisor OS test runner
-├── run_smp.sh                  dual-hart coherent SMP LR/SC test runner
-├── run_tests.sh                regression runner (checks against tests/expected.txt)
-├── tests.md                    verification results & benchmark numbers
-├── rtl/
-│   ├── five_sipp_af_core.sv    5-stage RV64GC core (datapath, hazard unit, CSRs)
-│   ├── five_sipp_af_soc.sv     top-level SoC (core, MMU, CLINT, PLIC, UART, crypto)
-│   ├── five_sipp_af_fpu.sv     IEEE 754 floating-point unit (F & D extensions)
-│   ├── five_sipp_af_mmu.sv     Sv39 MMU with hardware page-table walker & TLB
-│   ├── five_sipp_af_uart.sv    full-duplex UART controller
-│   ├── five_sipp_af_keccak.sv  Keccak-f[1600] crypto accelerator
-│   ├── five_sipp_af_ntt.sv     NTT lattice cryptography accelerator
-│   └── five_sipp_af_trng.sv    true random number generator entropy block
-├── shared/                     shared FPU modules (five_sipp_af_sp_fpu, five_sipp_af_sp_fdivsqrt)
-├── tb/                         testbenches (SoC, FPU units, proto-kernel, SBI, SMP)
-├── fpga/                       FPGA synthesis files & board constraints
-└── tests/                      directed tests & expected golden outputs
-```
-
----
+`rtl/core`, `rtl/soc`, `shared`, `tb`, `programs` and the `run_*.sh` scripts belong to the first version of 5-SIPP-AF. It is not maintained and
+not recommended: among other faults it computes wrong single-precision results near zero, its caches were never connected, and its random
+number generator is predictable. [docs/old-core](docs/old-core) keeps its documents, with a list of statements that turned out to be wrong.
+It also has parts that v2 does not have: two cores with coherent memory, and Keccak and NTT accelerators.
 
 ## License
 
-Released under the [MIT License](LICENSE) — free for commercial, research, and academic use.
+[MIT License](LICENSE). The DDR3 controller is generated by Vivado and is under the AMD/Xilinx licence; it is not part of this repository.
