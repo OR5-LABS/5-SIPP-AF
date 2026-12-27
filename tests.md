@@ -28,7 +28,7 @@ Log: `verif/results/final_round_b9d7e1f.txt`.
 | Core without FPU, MMU and caches: random lockstep with our own model, interrupts, faults, random waits, `verif/lockstep` | 6,000,000 instructions, 37,408 interrupts, no difference |
 | Directed privilege test, `verif/top/priv.sh` | pass, on Spike as well |
 | Memory system alone: random traffic against a reference model and injected faults, `verif/v2/mem` | **running** |
-| FPU alone, Berkeley TestFloat, `verif/v2/fpu` (`ef2f562`, same FPU sources) | sampled level 1: no failure |
+| FPU alone, Berkeley TestFloat, full level 1, `verif/v2/fpu` (`ef2f562`, same FPU sources; `verif/results/fpu_testfloat_level1_ef2f562.txt`) | 247,530,864 vectors, 0 failures |
 
 The failure in riscv-tests is `rv64ui-ma_data`: it needs accesses that cross a 64-byte line, which trap by design; OpenSBI emulates them.
 

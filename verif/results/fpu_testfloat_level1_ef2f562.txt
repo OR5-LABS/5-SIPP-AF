@@ -1,0 +1,5 @@
+FPU of 5-SIPP-AF v2 alone, commit ef2f562 (same sources as in b9d7e1f): Berkeley TestFloat, full level 1, all functions, both formats, five rounding modes, values and flags, with random kills. Run by verif/v2/fpu, finished 2026-12-27 09:28.
+
+misc           operations 6000000 unboxed 1687640 failures 0 kills 250928
+TestFloat: 186 of 186 runs, 0 empty, 247530864 vectors, 0 failures, 30958256 killed operations
+exit 0
