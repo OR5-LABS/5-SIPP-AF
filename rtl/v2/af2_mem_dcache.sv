@@ -150,34 +150,40 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     touch = {(|w[3:2]) ? w[2] : p[2], (|w[1:0]) ? w[0] : p[1], |w[1:0]};
   endfunction
 
+  logic [63:0] old;                              // slow results: AMO, crossing, first refill beat, uncached
+
   // ---- hit path ---------------------------------------------------------------------------------
   wire       main  = m_pa[PA_W-1];                                 // in CHK
   wire       any   = |hit;
   wire       tgood = pt || (t_ok && !q_badva);
   wire       chit  = chk && tgood && main && any;                  // physical tag hit with permission
   wire       cfast = chit && !pt && q_fast;
-  assign     fast  = look && !pt && q_vt && (|vh);
-  wire [3:0] rsel  = look ? vh : chk ? hit : sel_q;
+  // Forwarding is decided per way before the hit is known. If s0 and s1 hold the same doubleword address in
+  // different ways, the fast path is not used.
+  wire       a0    = s0_v && (s0.a == ra_q), a1 = s1_v && (s1.a == ra_q);
+  wire       fconf = a0 && a1 && (s0.way != s1.way);
+  assign     fast  = look && !pt && q_vt && !fconf && (|vh);
+  wire [3:0] nsel  = look ? 4'd0 : chk ? hit : sel_q;              // way select of the slow states
   af2_mem_vtag u_vt (.clk, .rst, .flush(tlb_flush || ctx_new), .en(ren), .ra(ra[8:3]), .key({q_sign, q_trans, q_priv, q_va[38:12]}), .need_w(q_st),
     .hit(vh), .look, .set(chit && !pt), .set_way(hit), .set_wok(t_wok), .clr(rl), .clr_way(sel_q), .idx(m_idx));
-  wire       f0    = s0_v && (s0.a == ra_q) && (|(s0.way & rsel));
-  wire       f1    = s1_v && (s1.a == ra_q) && (|(s1.way & rsel));
+  wire [3:0] fway  = a0 ? s0.way : s1.way;
+  wire       gold  = !look && !chk && (st != COPY) && (st != X_LD);  // dm_rdata comes from old
+  wire       fhit  = (look && (|(vh & fway))) || (|(nsel & fway));
   logic [63:0] rdat;
-  always_comb begin
-    rdat = '0;
-    for (int w = 0; w < 4; w++) rdat |= rd[w] & {64{rsel[w]}};
-    for (int b = 0; b < 8; b++)
-      if (f0 && s0.be[b]) rdat[8*b +: 8] = s0.d[8*b +: 8];
-      else if (f1 && s1.be[b]) rdat[8*b +: 8] = s1.d[8*b +: 8];
+  always_comb for (int b = 0; b < 8; b++) begin
+    logic fb0, fb; logic [3:0] rs;
+    fb0 = a0 && s0.be[b]; fb = fb0 || (a1 && s1.be[b]);
+    rs  = ((vh & {4{look}}) | nsel) & ~({4{fb}} & fway) & {4{!gold}};
+    rdat[8*b +: 8] = (rd[0][8*b +: 8] & {8{rs[0]}}) | (rd[1][8*b +: 8] & {8{rs[1]}}) | (rd[2][8*b +: 8] & {8{rs[2]}}) | (rd[3][8*b +: 8] & {8{rs[3]}}) |
+                     ((gold ? old[8*b +: 8] : fb0 ? s0.d[8*b +: 8] : s1.d[8*b +: 8]) & {8{gold || (fb && fhit)}});
   end
-  logic [63:0] old;                              // slow results: AMO, crossing, first refill beat, uncached
   logic        ret_v;
   logic [1:0]  ret_f;
   logic        rs_v;                             // reservation, on the physical line
   logic [PA_W-1:6] rs_a;
   wire         rs_ok = rs_v && (rs_a == m_pa[PA_W-1:6]);
   assign dm_valid   = fast || cfast || ret_v || (st == AMO) || (st == X_S1);
-  assign dm_rdata   = (look || chk) ? rdat : old;
+  assign dm_rdata   = rdat;
   assign dm_fault   = ret_v ? ret_f : F_NONE;
   assign dm_sc_fail = (st == AMO) && (q_op == OP_SC) && !rs_ok;
   assign tdrop      = chk && !pt && t_pf;
@@ -278,7 +284,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
         if (!pt && (dm_kill || fast)) begin
           q_v <= 1'b0; look <= dm_req && fast;                     // without fast the RAMs did not read dm_va
           s0_v <= fast && !dm_kill && q_op == OP_STORE;
-        end else if (s1_v && s1.a == ra_q) st <= REPLAY;           // s1 is needed and gone in CHK
+        end else if (a1) st <= REPLAY;           // s1 is needed and gone in CHK
         else st <= CHK;
       // these do not look at dm_req (it depends on the hit); a request in the same cycle waits in q
       end else if (pt_req && !pt_ack && (q_walk || !q_v)) begin pt <= 1'b1; st <= REPLAY; end

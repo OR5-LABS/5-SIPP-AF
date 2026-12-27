@@ -16,15 +16,14 @@ module af2_mem_pmp import af2_mem_pkg::*; #(parameter int N = 8) (
   localparam int NW = $clog2(N), IW = NW + 1;
   logic           run, st_v, act;
   logic [IW-1:0]  i;
+  logic [PPN_W:0] prv;                   // top of the previous entry
   logic [PPN_W:0] lo, hi, b, t;          // ranges in pages, one bit more than a page number
   logic [3:0]     c;                     // {l,x,w,r}
   logic [N-1:0]   on;
   always_comb for (int k = 0; k < N; k++) on[k] = (cfg[k][4:3] != 2'd0);
 
   wire [NW-1:0] ix  = i[NW-1:0];
-  wire [NW-1:0] ixp = ix - 1'b1;
   wire [53:0] cur = addr[ix];
-  wire [53:0] prv = (ix == '0) ? 54'd0 : addr[ixp];
   function automatic logic [PPN_W:0] sat(input logic [53:0] a);
     sat = (|a[53:PPN_W+10]) ? {1'b1, {PPN_W{1'b0}}} : {1'b0, a[PPN_W+9:10]};
   endfunction
@@ -36,14 +35,14 @@ module af2_mem_pmp import af2_mem_pkg::*; #(parameter int N = 8) (
   always_ff @(posedge clk) begin
     done <= 1'b0; st_v <= 1'b0;
     if (start) begin
-      run <= 1'b1; i <= '0;
+      run <= 1'b1; i <= '0; prv <= '0;
       b   <= {1'b0, page};
       t   <= {1'b0, page} + (lvl == 2'd2 ? (PPN_W+1)'(1 << 18) : lvl == 2'd1 ? (PPN_W+1)'(1 << 9) : (PPN_W+1)'(1));
     end else if (run) begin
       if (!i[NW]) begin                                    // stage 1: range of entry i
-        st_v <= 1'b1; i <= i + 1'b1;
+        st_v <= 1'b1; i <= i + 1'b1; prv <= sat(cur);
         act  <= on[ix] && !(napot && (|nl[44:PPN_W+1]));
-        lo   <= napot ? {1'b0, nl[PPN_W:1]} : sat(prv);
+        lo   <= napot ? {1'b0, nl[PPN_W:1]} : prv;
         hi   <= napot ? ({1'b0, nh[PPN_W:1]} + 1'b1) : sat(cur);
         c    <= {cfg[ix][7], cfg[ix][2:0]};
       end

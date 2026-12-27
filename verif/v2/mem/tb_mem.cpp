@@ -361,7 +361,8 @@ int main(int argc,char **argv){
     static int st_p; bool ent=st!=st_p; st_p=st;
     if(wst){ if(st==5 && ent) cov["eviction_during_walk"]++; if(R(u_d__DOT__pt) && st==6 && ent) cov["refill_of_page_table"]++; if(t->pmp_upd||R(sf)) cov["flush_during_walk"]++; }
     if(wst==6 && R(u_w__DOT__p_done) && !R(u_w__DOT__p_uni)) cov["superpage_split_by_pmp"]++;
-    if(R(u_d__DOT__f0)&&R(u_d__DOT__fast)) cov["forward_s0"]++; if(R(u_d__DOT__f1)&&R(u_d__DOT__fast)) cov["forward_s1"]++;
+    if(R(u_d__DOT__fast)&&R(u_d__DOT__fhit)){ if(R(u_d__DOT__a0)) cov["forward_s0"]++; if(R(u_d__DOT__a1)) cov["forward_s1"]++; } if(R(u_d__DOT__look)&&R(u_d__DOT__fconf)) cov["forward_conflict"]++;
+    if(R(u_d__DOT__fast)) cov["d_virtual_tag_hit"]++; if(R(u_i__DOT__fast)) cov["i_virtual_tag_hit"]++; if(R(u_d__DOT__chk)&&!R(u_d__DOT__pt)&&R(u_d__DOT__chit)) cov["d_physical_tag_hit"]++; if(!R(u_d__DOT__u_vt__DOT__on)) cov["virtual_tags_clearing"]++;
     t->eval(); axi_edge(); t->clk=1; t->eval();
   }
   for(size_t i=0;i<RAMSZ;i++) if(ref.ram[i]!=bus.ram[i]) fail("final memory differs at "+hx(RAM+i));

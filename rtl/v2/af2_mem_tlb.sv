@@ -1,6 +1,6 @@
 // af2_mem_tlb.sv - small fully associative TLB (I or D side), 4 KB / 2 MB / 1 GB pages.
-// The lookup is combinational from registered inputs. At most one entry can match, because a
-// fill removes every entry that overlaps the new one.
+// The lookup is combinational from registered inputs. Two entries can match if software
+// changed the page tables and has not fenced yet: then none is used, both are dropped and the page is walked.
 `include "af2_mem_pkg.sv"
 module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
   input  logic              clk, rst,
@@ -21,8 +21,9 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
 );
   localparam int LW = $clog2(N);
   tlb_entry_t   e [N];
-  logic [N-1:0] v, cand, m, m_q, wokv, okv, pfv, afv, ovl;
+  logic [N-1:0] v, cand, m, m_q, wokv, okv, pfv, afv;
   logic [LW-1:0] rr, slot;
+  logic         multi_q;
 
   always_comb for (int i = 0; i < N; i++) begin
     m[i]   = cand[i] &&
@@ -36,10 +37,11 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
     okv[i] = m[i] && !pfv[i] && !afv[i];
     wokv[i] = okv[i] && (e[i].bare || (e[i].w && e[i].d)) && (priv == M_M ? e[i].pm[1] : e[i].ps[1]);
   end
-  assign hit = |m;
+  wire  multi = |(m & (m - 1'b1));
+  assign hit = (|m) && !multi;
   assign pf  = |(m & pfv);
   assign af  = |(m & ~pfv & afv);
-  assign ok  = |okv;
+  assign ok  = (|okv) && !multi;
   assign wok = |wokv;
 
   logic [PPN_W-1:0] o; logic m1, m2;
@@ -57,24 +59,19 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
   always_comb begin
     slot = rr;
     for (int i = N-1; i >= 0; i--) if (!v[i]) slot = LW'(i);
-    for (int i = 0; i < N; i++)
-      ovl[i] = (e[i].vpn[26:18] == fe.vpn[26:18]) &&
-               (e[i].lvl == 2'd2 || fe.lvl == 2'd2 || e[i].vpn[17:9] == fe.vpn[17:9]) &&
-               (e[i].lvl != 2'd0 || fe.lvl != 2'd0 || e[i].vpn[8:0] == fe.vpn[8:0]);
   end
   always_ff @(posedge clk) begin
     // entries that can match in the next cycle: valid, same mode, same ASID
     for (int i = 0; i < N; i++) cand[i] <= v[i] && (e[i].bare == bare_n) && (bare_n || e[i].g || (e[i].asid == asid));
-    m_q <= m;
-    if (drop) v <= v & ~m_q;
+    m_q <= m; multi_q <= multi;
+    if (drop || multi_q) v <= v & ~m_q;
     if (fill) begin
-      v       <= v & ~ovl;
       v[slot] <= 1'b1;
       e[slot] <= fe;
       rr      <= rr + 1'b1;
     end
     if (rst || flush) v <= '0;
-    if (rst || flush || fill || drop) cand <= '0;            // the walk or the replay takes longer than this
+    if (rst || flush || fill || drop || multi_q) cand <= '0;            // the walk or the replay takes longer than this
     if (rst) rr <= '0;
   end
 endmodule

@@ -92,16 +92,15 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
   wire         tgood = t_ok && !q_badva;
   wire         chit = chk && tgood && main && any;
   wire         good = fast || chit;
-  wire  [3:0]  rsel = look ? vh : hit;
-  logic [63:0] rdat;
-  always_comb begin
-    rdat = '0;
-    for (int w = 0; w < 4; w++) rdat |= rd[w] & {64{rsel[w]}};
-  end
-  wire  [31:0] rw = q_va[2] ? rdat[63:32] : rdat[31:0];
+  wire  [3:0]  rsel = (vh & {4{look}}) | (hit & {4{chk}});
   logic        ret_v; logic [1:0] ret_f; logic [31:0] hold;
+  logic [31:0] rw;                                                 // the word is selected before the way
+  always_comb begin
+    rw = hold & {32{!look && !chk}};
+    for (int w = 0; w < 4; w++) rw |= (q_va[2] ? rd[w][63:32] : rd[w][31:0]) & {32{rsel[w]}};
+  end
   assign if_valid = good || ret_v;
-  assign if_rdata = (look || chk) ? rw : hold;
+  assign if_rdata = rw;
   assign if_fault = ret_v ? ret_f : F_NONE;
   assign ar_a     = ar_line ? {m_pa[PA_W-1:3], 3'd0} : {m_pa, 2'd0};
   assign r_rdy    = (st == REFILL) || (st == U_RD);
