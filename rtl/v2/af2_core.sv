@@ -150,11 +150,15 @@ module af2_core import af2_pkg::*; #(
   wire [1:0]  if_flt  = pc_nc ? (xlat_i ? FLT_PAGE : FLT_ACCESS) : if_fault;
 
   wire [15:0] fetch_half = pc[1] ? if_rdata[31:16] : if_rdata[15:0];
-  wire [31:0] c_instr;
-  af2_rvc #(.FPU(FPU)) u_rvc (.i(fetch_half), .o(c_instr));
+  // both halves are expanded, the selection comes last
+  wire [31:0] c_lo, c_hi;
+  wire [31:0] c_instr = pc[1] ? c_hi : c_lo;
+  af2_rvc #(.FPU(FPU)) u_rvc_lo (.i(if_rdata[15:0]),  .o(c_lo));
+  af2_rvc #(.FPU(FPU)) u_rvc_hi (.i(if_rdata[31:16]), .o(c_hi));
   wire        lo_comp = (if_rdata[1:0] != 2'b11), hi_comp = (if_rdata[17:16] != 2'b11);
   wire        need_strad = pc[1] && !straddle && !hi_comp;
   wire        is_comp    = !straddle && (pc[1] ? hi_comp : lo_comp);
+  wire [63:0] pc_p2 = pc + 64'd2, pc_p4 = pc + 64'd4;        // ready before the length is known
   // when the upper half of this word starts the next instruction, a compressed one needs the
   // same word again; otherwise that half is saved and the following word is fetched
   wire        next_in_hi = straddle || (!pc[1] && lo_comp);
@@ -196,7 +200,7 @@ module af2_core import af2_pkg::*; #(
       ifid_raw <= fetch_half; ifid_flt <= if_flt; ifid_fhi <= straddle;
       ifid_pred_taken <= if_pred_taken; ifid_pred_target <= if_pred_target; ifid_ghist <= ghist; ifid_bp <= if_bp; ifid_dir <= if_dir;
       straddle <= next_in_hi && !hi_comp && !if_pred_taken; strad_lo <= if_rdata[31:16];
-      pc <= if_pred_taken ? if_pred_target : pc + (is_comp ? 64'd2 : 64'd4);
+      pc <= if_pred_taken ? if_pred_target : is_comp ? pc_p2 : pc_p4;
     end
   end
 
@@ -378,11 +382,14 @@ module af2_core import af2_pkg::*; #(
   // FENCE.I and SFENCE.VMA wait for older accesses, then for the memory system.
   logic retire_q, cm_sent;
   wire  is_inst = idex.csr && (csr_a == 12'hB02 || csr_a == 12'hC02);
-  // mstatus.FS becomes dirty when a floating-point load completes: its readers wait as well
-  wire  is_stat = FPU && idex.csr && (csr_a == 12'h300 || csr_a == 12'h100);
+  // CSR instructions and trap returns wait until MEM is empty. Nothing older can fault, stall or
+  // redirect then, so their effects need not look at the data port (and mstatus.FS, which a load
+  // sets when it completes, is up to date).
+  wire  is_sys  = idex.csr | idex.mret | idex.sret;
+  wire  sys_go  = ex_v && !exmem_valid && !ex_trap && !(is_inst && retire_q);
   wire  is_cm   = (idex.fencei | idex.sfence) && idex_flt == FLT_NONE && !illegal;
   assign cm_req = ex_v && is_cm && !cm_sent && !exmem_valid;
-  assign ex_wait = ex_v && ((idex.div && idex_flt == FLT_NONE && !div_done) || (is_inst && (exmem_valid || retire_q)) || (is_stat && exmem_valid) ||
+  assign ex_wait = ex_v && ((idex.div && idex_flt == FLT_NONE && !div_done) || (is_inst && retire_q) || (is_sys && exmem_valid) ||
                             (fpu_ok && !fpu_done) ||
                             (is_cm && !(cm_sent && cm_done)));
   always_ff @(posedge clk) cm_sent <= !rst && !rdr_q && (cm_req || (cm_sent && !cm_done));
@@ -400,12 +407,12 @@ module af2_core import af2_pkg::*; #(
 
   // ---- CSR file ---------------------------------------------------------------
   wire [63:0] mepc, sepc;
-  wire        csr_we = ex_go && !ex_trap && csr_wr;
+  wire        csr_we = sys_go && csr_wr;
   af2_csr #(.HART_ID(HART_ID), .MMU(MMU), .PMP(PMP), .FPU(FPU)) u_csr (
     .clk, .rst, .addr(csr_a), .rdata(csr_rd), .we(csr_we), .fn(idex_instr[13:12]),
     .wsrc(idex_instr[14] ? {59'd0, idex_rs1} : fwd1),
     .trap(tq_valid), .trap_irq(tq_irq), .trap_cause(tq_cause), .trap_epc(tq_epc), .trap_tval(tq_tval), .trap_vec,
-    .mret(ex_go && !ex_trap && idex.mret), .sret(ex_go && !ex_trap && idex.sret), .mepc_o(mepc), .sepc_o(sepc),
+    .mret(sys_go && idex.mret), .sret(sys_go && idex.sret), .mepc_o(mepc), .sepc_o(sepc),
     .priv_o(priv), .priv_d_o(dm_priv), .tvm_o(tvm), .tw_o(tw), .tsr_o(tsr), .sum_o(sum), .mxr_o(mxr), .satp_o(satp), .cnt_ok,
     .pmpcfg, .pmpaddr, .pmp_upd,
     .fp_done(ex_go && !ex_trap && idex.fpu), .fp_flags(fpu_flags), .fp_wr(m_done && exmem_reg_we && exmem_rd[5]), .fs_off_o(fs_off), .frm_o(frm),

@@ -1,7 +1,9 @@
 // gen <seed> <features> <out.elf>: random RV64GC program for comparison with Spike (vtop +spike).
 // Features: 1 F and D, 2 exceptions, 4 atomics, 8 U and S mode, 16 Sv39 (4 KB pages with random permissions and A/D bits,
 // superpages), 32 self-modifying code with FENCE.I, 64 FMA third operand right after its load, 128 AMO right after a load,
-// 512 reserved rounding modes, 2048 data accesses spread over 26 pages, so that cache lines are replaced.
+// 512 reserved rounding modes, 2048 data accesses spread over 26 pages, so that cache lines are replaced,
+// 8192 interrupts allowed: vtop +irq raises them at random times. Their handlers use x30, x31 and their own data and return, so
+// the program must continue as in Spike, which has no interrupts. CSRs that a trap changes are not read then.
 // Not generated, because the two machines may legally differ: line-crossing accesses, SC without an LR just before it,
 // writes of mcause (any value), counters, WFI, interrupts.
 #include <cstdio>
@@ -63,13 +65,14 @@ struct G{ std::mt19937_64 g; u32 pc=0; int last=0; u32 R(u32 n){return g()%n;}
   if(k<24){w(I(1+R(9),0,0,4,0x13));if(R(2))h(1);u32 t=pc;u32 n=1+R(6);for(u32 i=0;i<n;i++)simple();w(I(-1,4,0,4,0x13));w(Bt((s32)t-(s32)pc,4,0,1));return;}
   if(k<26){u32 a=pc;w(0);u32 b=pc;w(0);u32 f=pc;u32 n=R(4);for(u32 i=0;i<n;i++)simple();if(R(2))h(0x8082);else w(0x8067);u32 e=pc;pc=a;w(Jt(f-a,1));pc=b;w(Jt(e-b,0));pc=e;return;}
   if(k==26){u32 a=pc;w(0x17|3<<7);w(0);u32 n=R(3);for(u32 i=0;i<n;i++)simple();u32 s=pc;pc=a+4;w(I(s-a,3,0,R(2)?1:0,0x67));pc=s;return;}
-  if(k==27){static const u32 c[]={0x340,0x341,0x343};u32 a=c[R(3)];w(C(a,rs(),1+R(3)+4*R(2),rd()));return;}
+  if(k==27){static const u32 c[]={0x340,0x341,0x343};u32 a=c[(F&8192)?0:R(3)];w(C(a,rs(),1+R(3)+4*R(2),rd()));return;}
   if((F&2048)&&R(6)==0){u32 pg=0x20+R(28);if(pg>=0x28)pg+=pg>=0x30?4:1;if(pg>0x3f)pg=0x3f;li32(27,(pg<<12)+8*R(400)-0x28000);w(RR(0,27,2,0,9,0x33));return;} // x9 = x2 (stack pointer) + distance
   if(k==28&&(F&256)){w(C(0xB02,0,2,rd()));return;}
   if(k==29&&(F&2)){static const u32 t[]={0x73,0x100073,0xffffffff,0,0x0000100f,0x0ff0000f};u32 r=R(8);if(r<6)w(t[r]);else if(r==6)h(0x9002);else h(0x8000);return;}
   if(k==30&&(F&32)){if(pc&2)h(1);u32 a=pc;w(0x17|3<<7);u32 ni=I(R(2048),5+R(14),0,rd(),0x13);li32(4,ni);u32 s=pc;w(0);w(0x100f);u32 t=pc;w(R(2)?Bt(8,0,0,0):I(1,5,0,5,0x13));w(I(1,6,0,6,0x13));u32 e=pc;pc=s;w(S(t-a,4,3,2));pc=e;return;}
   if(k<34&&(F&8)){ bool U=R(2)||!(F&16)?R(2):0; bool vm=(F&16); // run some instructions in U or S, ecall returns to M
    // x28 = saved x8, x29 = saved x9; in U with Sv39 use the user alias
+   if(F&8192){w(C(0x300,8,7,0));w(I(0x80,0,0,27,0x13));w(C(0x300,27,2,0));} // MIE off, MPIE on
    li32(27,0x1800); w(C(0x300,27,3,0)); if(!U){li32(27,0x800);w(C(0x300,27,2,0));} if(R(2)){li32(27,0x40000);w(C(0x300,27,R(2)?2:3,0));} if(R(2)){li32(27,0x80000);w(C(0x300,27,R(2)?2:3,0));}
    if(U&&vm){ li32(27,0x40000000); w(RR(0x20,27,8,0,8,0x33)); w(RR(0x20,27,9,0,9,0x33)); w(RR(0x20,27,2,0,2,0x33)); }
    u32 a=pc; w(0x17|3<<7); w(0); if(U&&vm)w(RR(0x20,27,3,0,3,0x33)); w(C(0x341,3,1,0)); w(0x30200073); u32 t=pc; pc=a+4; w(I(t-a,3,0,3,0x13)); pc=t;
@@ -92,11 +95,16 @@ int main(int c,char**v){ G g; u32 s=atoi(v[1]); F=strtoul(v[2],0,0); g.g.seed(s)
  g.pc=0; // init
  w(0x17|5<<7); w(X::I(0,5,0,5,0x13)); g.li32(6,0x8000); w(X::RR(0,6,5,0,5,0x33)); w(X::C(0x305,5,1,0)); g.li32(5,0x6000); w(X::C(0x300,5,2,0)); // FS dirty
  w(X::I(-1,0,0,5,0x13)); w(X::C(0x3B0,5,1,0)); w(X::I(0x1f,0,0,5,0x13)); w(X::C(0x3A0,5,1,0)); w(X::C(0x302,0,1,0)); w(X::C(0x303,0,1,0)); w(X::C(0x304,0,1,0)); w(X::C(0x003,0,1,0)); w(X::C(0x340,0,1,0)); w(X::C(0x341,0,1,0)); w(X::C(0x342,0,1,0)); w(X::C(0x343,0,1,0));
+ if(F&8192){ // vectored traps: exceptions go to 0x8000 through slot 0, interrupts to handlers at 0x9000 (M) and 0x9800 (S)
+  u32 sv=g.pc; auto body=[&](u32 at,u32 ret,u32 data,u32 x){ g.pc=at; w(0x17|30<<7); g.li32(31,data-at); w(X::RR(0,31,30,0,30,0x33)); w(X::I(0,30,3,31,3)); w(X::I(1,31,0,31,0x13)); w(X::S(0,31,30,3)); w(X::S(8,31,30,3)); w(x); w(X::RR(1,31,31,0,31,0x33)); w(0x0ff0000f); w(1<<20|30<<15|3<<12|31<<7|0x2f); w(X::I(8,30,2,31,3)); w(ret); };
+  body(0x9000,0x30200073,0x29000,0x12000073); body(0x9800,0x10200073,0x29100,0x13);
+  g.pc=0x8800; w(X::Jt(0x8000-0x8800,0)); for(int k=1;k<16;k++){g.pc=0x8800+4*k;w(X::Jt(0x9000-(s32)g.pc,0));} g.pc=0x8900; w(X::Jt(0x8000-0x8900,0)); for(int k=1;k<16;k++){g.pc=0x8900+4*k;w(X::Jt(0x9800-(s32)g.pc,0));}
+  g.pc=sv; g.li(5,B+0x8801); w(X::C(0x305,5,1,0)); g.li(5,B+0x8901); w(X::C(0x105,5,1,0)); g.li(5,0xA08); w(X::C(0x304,5,1,0)); w(X::I(0x200,0,0,5,0x13)); w(X::C(0x303,5,1,0)); }
  if(F&16){ g.li(5,8ull<<60|(B+0x30000)>>12); w(X::C(0x180,5,1,0)); w(0x12000073); }
  static const u64 sp[]={0,0x8000000000000000ull,0x3ff0000000000000ull,0xbff0000000000000ull,0x7ff0000000000000ull,0xfff0000000000000ull,0x7ff8000000000000ull,0x7ff0000000000001ull,1,0x000fffffffffffffull,0x0010000000000000ull,0x7fefffffffffffffull,0xffffffff3f800000ull,0xffffffff7fc00000ull,0xffffffff7f800001ull,0xffffffff00000001ull,0xffffffff7f7fffffull,0xffffffff007fffffull,0xffffffffff800000ull,0x43e0000000000000ull,0xc3e0000000000000ull,0x41dfffffffc00000ull,0xffffffff4f000000ull,0xffffffffcf000000ull};
  for(int r=0;r<32;r++){ u64 v=g.R(2)?sp[g.R(24)]:g.R(2)?g.g():(g.R(2)?0x3ff0000000000000ull+(g.g()>>g.R(50)):0xffffffff00000000ull|(u32)(0x3f800000+(g.g()&0xffffff))); g.li(5,v); w(X::RR(0x79,0,5,0,r,0x53)); }
  for(int r=1;r<32;r++) g.li(r==31?30:r, r==2?B+0x28000:r==8?B+0x20000+8*g.R(64):r==9?B+0x20000+((F&1024)?g.R(400):8*g.R(50)):g.R(3)?g.g():g.R(2)?(u64)(s64)(s32)g.g():(u64)(s64)((int)g.R(8)-4));
- u32 loop=g.pc; while(g.pc<0x1800+g.R(0x5000))g.block(); if(g.pc>=0x7ff0){fprintf(stderr,"too long\n");return 1;} w(X::Jt((s32)loop-(s32)g.pc,0));
+ if(F&8192) w(X::C(0x300,8,6,0)); u32 loop=g.pc; while(g.pc<0x1800+g.R(0x5000))g.block(); if(g.pc>=0x7ff0){fprintf(stderr,"too long\n");return 1;} w(X::Jt((s32)loop-(s32)g.pc,0));
  for(u32 a=0x20000;a<0x20400;a+=8){u64 v=g.R(2)?sp[g.R(24)]:g.g();memcpy(m+a,&v,8);}
  if(F&16){ auto pte=[&](u32 at,u64 v){memcpy(m+at,&v,8);}; const u64 AD=0xC0; pte(0x30000+8*2,(B>>12)<<10|AD|0xF); // identity gigapage, supervisor RWX
   pte(0x30000+8*1,((B+0x31000)>>12)<<10|1); pte(0x31000,((B+0x32000)>>12)<<10|1); // user alias 0x40000000 -> 0x80000000, 4 KB pages
