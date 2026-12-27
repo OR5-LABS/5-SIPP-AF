@@ -49,7 +49,7 @@ M = [  # name, file, text (must occur once), replacement
  ('PMP last entry skipped', P, "act  <= on[ix] && ", "act  <= on[ix] && !(&ix) && "),
  ('I-cache not emptied by FENCE.I', TOP, "assign inv_req   = clean_done;\n", "assign inv_req   = clean_done;\n  // inv\n"),
  ('I-cache read during the last refill write', I, "st <= DRAIN; m_own", "st <= (q_v && !drop) ? REPLAY : RUN; m_own"),
- ('fetch result not dropped by a redirect', I, "wire   own      = m_own && !drop;", "wire   own      = m_own;"),
+ ('fetch result not dropped by a redirect', I, "ret_v <= 1'b0; m_own <= 1'b0; end\n    if (rst)", "ret_v <= 1'b0; end\n    if (rst)"),
  ('early instruction word from the wrong half', I, "hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; m_own", "hold <= r_d[31:0]; q_v <= 1'b0; m_own"),
 ]
 # faults that need a second place
