@@ -1,0 +1,31 @@
+/dts-v1/;
+/ {
+	#address-cells = <2>; #size-cells = <2>;
+	model = "5-SIPP-AF v2 on Arty A7-100T"; compatible = "or5,5-sipp-af-v2";
+	chosen { bootargs = "earlycon=sbi console=ttyS0,115200 INIT_ARGS"; stdout-path = "serial0:115200n8"; };
+	aliases { serial0 = &uart0; };
+	cpus {
+		#address-cells = <1>; #size-cells = <0>; timebase-frequency = <50000000>;
+		cpu0: cpu@0 {
+			device_type = "cpu"; reg = <0>; status = "okay"; compatible = "riscv";
+			riscv,isa = "rv64imafdc_zicntr_zicsr_zifencei"; riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "zicntr", "zicsr", "zifencei";
+			mmu-type = "riscv,sv39";
+			i-cache-size = <16384>; i-cache-block-size = <64>; i-cache-sets = <64>;
+			d-cache-size = <16384>; d-cache-block-size = <64>; d-cache-sets = <64>;
+			cpu0_intc: interrupt-controller { #interrupt-cells = <1>; interrupt-controller; compatible = "riscv,cpu-intc"; };
+		};
+	};
+	memory@80000000 { device_type = "memory"; reg = <0x0 0x80000000 0x0 MEM_SIZE>; };
+	soc {
+		#address-cells = <2>; #size-cells = <2>; compatible = "simple-bus"; ranges;
+		finisher: test@100000 { compatible = "sifive,test0", "syscon"; reg = <0x0 0x100000 0x0 0x1000>; };
+		clint@2000000 { compatible = "sifive,clint0", "riscv,clint0"; reg = <0x0 0x2000000 0x0 0x10000>; interrupts-extended = <&cpu0_intc 3>, <&cpu0_intc 7>; };
+		plic: interrupt-controller@c000000 {
+			compatible = "sifive,plic-1.0.0", "riscv,plic0"; reg = <0x0 0xc000000 0x0 0x4000000>; #address-cells = <0>; #interrupt-cells = <1>;
+			interrupt-controller; interrupts-extended = <&cpu0_intc 11>, <&cpu0_intc 9>; riscv,ndev = <7>;
+		};
+		uart0: serial@10000000 { compatible = "ns16550a"; reg = <0x0 0x10000000 0x0 0x100>; reg-shift = <2>; reg-io-width = <4>;
+			clock-frequency = <48000000>; current-speed = <115200>; fifo-size = <16>; interrupts-extended = <&plic 1>; };
+	};
+};

@@ -4,7 +4,8 @@
 // Devices: 0x0200_0000 msip, 0x0200_4000 mtimecmp, 0x0200_BFF8 mtime; 0x1000_0000 W character, 0x1000_0010 / 18 W
 // external interrupt M / S; 0x2000_0000 W end of run, 0x2000_0008 R cycle counter. Anything else: bus error.
 // Ends at a store to `tohost` (1 = pass) or to 0x2000_0000. Exit: 0 pass, 1 fail, 2 cannot run, 3 timeout.
-// +irq: raises msip, meip and seip at random, on average one per <cycles>, each until it is taken. With +spike the handler
+// +irq: raises msip, meip and seip at random, on average one per <cycles>, each until it is taken,
+// one at a time (the handlers of gen.cpp are not reentrant). seip is dropped after 2000 cycles: M-mode never takes it. With +spike the handler
 // (from the trap to its MRET or SRET) is left out of the comparison.
 // +spike: every completed instruction is compared with a Spike commit log (pc, encoding, integer or FP result).
 #include "Vvtop.h"
@@ -30,11 +31,11 @@ int main(int c,char**v){ const char*fn=0,*sp=0; u64 mx=50000000,lat=20,jit=1,N=~
   u64 so=q(40);for(int i=0;i<h(60);i++){size_t s=so+i*h(58);if(w(s+4)!=2)continue;u64 o=q(s+24),z=q(s+32),st=q(so+w(s+40)*h(58)+24);for(u64 k=0;k<z;k+=24)if(!strcmp((char*)&b[st+w(o+k)],"tohost"))th=q(o+k+8);}
  } else {b.push_back(0);u64 a=0;for(char*p=strtok((char*)&b[0],"\n");p;p=strtok(0,"\n"),a+=8){u64 x=strtoull(p,0,16);memcpy(&ram[a],&x,8);}}
  FILE*L=0;Ev e;bool have=false;if(sp){L=!strcmp(sp,"-")?stdin:fopen(sp,"r");if(!L)return 2;have=next(L,e);}
- VerilatedContext x;Vvtop t{&x};srand(1);std::deque<Rd>R;std::deque<std::pair<u64,int>>BQ;bool awh=false;u64 awa=0;int awl=0,awsz=0;bool werr=false;u64 ret=0,cif=0,cdm=0,cm=0,rl=0,ru=0,wl=0,idle=0;std::string hist[16];u64 hn=0,nirq[16]={0},nexc[16]={0};bool inh=false,arm=false;int ln3=0;
+ VerilatedContext x;Vvtop t{&x};srand(1);std::deque<Rd>R;std::deque<std::pair<u64,int>>BQ;bool awh=false;u64 awa=0;int awl=0,awsz=0;bool werr=false;u64 ret=0,cif=0,cdm=0,cm=0,rl=0,ru=0,wl=0,idle=0;std::string hist[16];u64 hn=0,nirq[16]={0},nexc[16]={0};bool inh=false,arm=false;int ln3=0;u64 since=0;
  t.rst=1;t.clk=0;t.mtip=t.msip=t.meip=t.seip=0;t.arr=t.awr=t.wr=1;t.rv=t.bv=0;t.time_i=0;t.eval();int rc=3;
  for(;cyc<mx&&!done;cyc++){ // inputs for this cycle
   t.rv=0;if(!R.empty()&&cyc>=R.front().at){Rd&q=R.front();u64 d;bool ok=rd8(q.a,d);t.rv=1;t.rd=d;t.rid=q.id;t.rresp=ok?0:2;t.rlast=q.beat==q.len;} t.bv=!BQ.empty()&&cyc>=BQ.front().first;t.bresp=t.bv?BQ.front().second:0; t.arr=R.size()<4;t.awr=!awh;t.wr=awh;
-  t.mtip=mtime_>=mtimecmp;if(irq&&cyc>1500){static const int bit[]={3,11,9};int k=rand()%3;if(rand()%irq==0&&!(ln3>>bit[k]&1)){ln3|=1<<bit[k];}} t.msip=msip||(ln3>>3&1);t.meip=meip||(ln3>>11&1);t.seip=seip||(ln3>>9&1);t.time_i=mtime_; t.eval();
+  t.mtip=mtime_>=mtimecmp;if(irq&&cyc>1500){static const int bit[]={3,11,9};int k=rand()%3;if(rand()%irq==0&&!ln3&&!inh&&!arm){ln3|=1<<bit[k];since=cyc;}if((ln3>>9&1)&&cyc-since>2000&&!inh&&!arm)ln3=0;} t.msip=msip||(ln3>>3&1);t.meip=meip||(ln3>>11&1);t.seip=seip||(ln3>>9&1);t.time_i=mtime_; t.eval();
   if(!t.rst){ if(t.t_v&&inh){idle=0;if(t.t_in==0x30200073||t.t_in==0x10200073)inh=false;} else if(t.t_v){ret++;idle=0;if(L){char z[200];snprintf(z,200,"pc=%lx in=%08x %s%d=%lx",(u64)t.t_pc,t.t_in,t.t_we?(t.t_rd>31?"f":"x"):"-",t.t_rd&31,t.t_we?(u64)t.t_val:0);hist[hn++&15]=z;if(!have){printf("VTOP log ended after %lu\n",ret);rc=0;break;}
       int rd=t.t_we?(int)t.t_rd:-1; bool sc=(e.in&0xf800007f)==0x1800002f; if(e.pc!=t.t_pc||e.rd!=rd||(rd>=0&&e.v!=t.t_val)){ if(sc&&e.pc==t.t_pc&&e.v==1&&t.t_val==0){printf("VTOP Spike dropped a reservation, stopped after %lu\n",ret);rc=0;break;} printf("MISMATCH after %lu\n  spike %s",ret,ln);for(int k=10;k>0;k--)if(hn>=(u64)k)printf("  dut %s\n",hist[(hn-k)&15].c_str());rc=1;break;} have=next(L,e);} if(ret>=N){rc=0;break;} }
    if(arm){arm=false;inh=true;} if(t.x_v){idle=0;(t.x_irq?nirq:nexc)[t.x_ca]++;if(t.x_irq){ln3&=~(1<<t.x_ca);if(irq&&L)arm=true;}if(L){char z[200];snprintf(z,200,"trap cause %d%s epc=%lx tval=%lx",t.x_ca,t.x_irq?" (interrupt)":"",(u64)t.x_epc,(u64)t.x_tval);hist[hn++&15]=z;}} if(++idle>200000){printf("VTOP HANG, last pc=%lx\n",(u64)t.t_pc);break;}
