@@ -368,7 +368,7 @@ module af2_core import af2_pkg::*; #(
   wire        illegal = idex.illegal || csr_bad || fp_bad || (idex.mret && priv != PRV_M) ||
                         (idex.sret && (priv == PRV_U || (priv == PRV_S && tsr))) ||
                         (idex.sfence && (priv == PRV_U || (priv == PRV_S && tvm))) ||
-                        (idex.wfi && priv != PRV_M && tw);
+                        (idex.wfi && (priv == PRV_U || (priv == PRV_S && tw)));      // otherwise WFI ends at once
   // ---- misaligned: atomics always, others only when they cross a 64-byte line --
   wire        is_at   = idex.lr | idex.sc | idex.amo;
   wire        is_mem  = idex.load | idex.store | is_at;

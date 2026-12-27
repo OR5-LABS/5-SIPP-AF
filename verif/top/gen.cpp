@@ -5,7 +5,7 @@
 // 8192 interrupts allowed: vtop +irq raises them at random times. Their handlers use x30, x31 and their own data and return, so
 // the program must continue as in Spike, which has no interrupts. CSRs that a trap changes are not read then.
 // Not generated, because the two machines may legally differ: line-crossing accesses, SC without an LR just before it,
-// writes of mcause (any value), counters, WFI, interrupts.
+// counters, WFI, interrupts.
 #include <cstdio>
 #include <cstdint>
 #include <cstdlib>
@@ -65,7 +65,7 @@ struct G{ std::mt19937_64 g; u32 pc=0; int last=0; u32 R(u32 n){return g()%n;}
   if(k<24){w(I(1+R(9),0,0,4,0x13));if(R(2))h(1);u32 t=pc;u32 n=1+R(6);for(u32 i=0;i<n;i++)simple();w(I(-1,4,0,4,0x13));w(Bt((s32)t-(s32)pc,4,0,1));return;}
   if(k<26){u32 a=pc;w(0);u32 b=pc;w(0);u32 f=pc;u32 n=R(4);for(u32 i=0;i<n;i++)simple();if(R(2))h(0x8082);else w(0x8067);u32 e=pc;pc=a;w(Jt(f-a,1));pc=b;w(Jt(e-b,0));pc=e;return;}
   if(k==26){u32 a=pc;w(0x17|3<<7);w(0);u32 n=R(3);for(u32 i=0;i<n;i++)simple();u32 s=pc;pc=a+4;w(I(s-a,3,0,R(2)?1:0,0x67));pc=s;return;}
-  if(k==27){static const u32 c[]={0x340,0x341,0x343};u32 a=c[(F&8192)?0:R(3)];w(C(a,rs(),1+R(3)+4*R(2),rd()));return;}
+  if(k==27){static const u32 c[]={0x340,0x341,0x343,0x342};u32 a=c[(F&8192)?0:R(4)];w(C(a,rs(),1+R(3)+4*R(2),rd()));return;}
   if((F&2048)&&R(6)==0){u32 pg=0x20+R(28);if(pg>=0x28)pg+=pg>=0x30?4:1;if(pg>0x3f)pg=0x3f;li32(27,(pg<<12)+8*R(400)-0x28000);w(RR(0,27,2,0,9,0x33));return;} // x9 = x2 (stack pointer) + distance
   if(k==28&&(F&256)){w(C(0xB02,0,2,rd()));return;}
   if(k==29&&(F&2)){static const u32 t[]={0x73,0x100073,0xffffffff,0,0x0000100f,0x0ff0000f};u32 r=R(8);if(r<6)w(t[r]);else if(r==6)h(0x9002);else h(0x8000);return;}

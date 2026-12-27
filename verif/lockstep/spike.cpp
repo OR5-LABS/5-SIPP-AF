@@ -1,8 +1,7 @@
 // spike <spike binary> <first seed> <seeds> <instructions> <features>
 // Checks the model of cosim.cpp against Spike: the same random programs, every retired instruction (pc, privilege,
 // encoding, register result, store address and data), software interrupts included. No RTL is involved.
-// The model follows Spike where the ISA leaves a choice (cosim.cpp, `spike`): own stores keep an LR reservation, and
-// WFI traps in U-mode. Excluded because the two machines differ by configuration, not by meaning: line-crossing accesses (Spike performs
+// The model follows Spike where the ISA leaves a choice (cosim.cpp, `spike`): own stores keep an LR reservation. Excluded because the two machines differ by configuration, not by meaning: line-crossing accesses (Spike performs
 // them), CLINT timer interrupts, identification and counter CSRs (read values are taken from Spike).
 #define main cosim_main
 #include "cosim.cpp"

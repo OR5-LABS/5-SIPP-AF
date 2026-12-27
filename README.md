@@ -37,7 +37,7 @@ For comparison, published figures of SHAKTI C-class: CoreMark/MHz 2.84 (rv64imac
 | of these: caches, TLBs, page-table walker, PMP | 4,007 | 0 | 8 / 8 | |
 | Whole Linux system with DDR3 controller | 23,174 | 21 | 12 / 8 | 50 MHz, met with 1.16 ns to spare |
 
-The highest clock is not final. A quick place and route of a newer version of the core with block RAM reached 75.0 MHz; that version
+The highest clock is not final. A quick place and route of a newer version of the core with block RAM reached 76.3 MHz; that version
 has not passed the full tests and has not run on a board.
 
 Linux 6.12.123 with OpenSBI 1.6 boots to user space. Its first process checks fork, page faults, copy on write, floating-point state across
@@ -71,6 +71,7 @@ context switches, signals, timers, misaligned accesses and memory: 0 checks fail
 
 ## Verification
 
+RISC-V Architectural Certification Tests: 572 of 579 pass on `e01d000`; the fixes for the failures are pending. riscv-tests: 134 of 135.
 Details, commands and open points: [tests.md](tests.md).
 
 ## Using it

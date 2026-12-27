@@ -1,6 +1,6 @@
 // priv_test.S - directed test of privilege controls and of the legal values of machine and supervisor CSRs.
 // Expected values come from the RISC-V privileged specification, for a core with M/S/U, Sv39, F/D and no H, V.
-// Result in tohost: 1 = pass, otherwise (test number << 1) | 1. The same program passes on Spike (WFI: see test 20).
+// Result in tohost: 1 = pass, otherwise (test number << 1) | 1. The same program passes on Spike .
         .option norvc
         .equ    TSR, 1<<22
         .equ    TW,  1<<21
@@ -107,18 +107,8 @@ _start: li      gp, 0
         EXPECT  mie, 0
         WARL    sip, -1, 0
         // ---- WFI ----------------------------------------------------------------------------------------- 20..
-        addi    gp, gp, 1                       // 20: U-mode, TW=0: ends at once, or is illegal; never hangs
-        li      t0, 0x7E1800
-        csrc    mstatus, t0
-        la      t0, u_wfi
-        csrw    mepc, t0
-        la      s8, 1f
-        mret
-1:      li      t0, 8
-        beq     s10, t0, 2f
-        li      t0, 2
-        bne     s10, t0, fail
-2:      PROBE   0, TW, u_wfi, 2
+        PROBE   0, 0, u_wfi, 2                  // 20: illegal in U-mode, as S-mode exists
+        PROBE   0, TW, u_wfi, 2
         PROBE   1, TW, u_wfi, 2
         // ---- TVM, TSR ------------------------------------------------------------------------------------ 23..
         PROBE   1, 0, s_rsatp, 9
@@ -240,6 +230,18 @@ _start: li      gp, 0
         bnez    t1, fail
         csrw    satp, zero
         sfence.vma
+        WARL    scause, 31, 31                  // codes 0 to 31 must be held
+        WARL    scause, 0x800000000000001F, 0x800000000000001F
+        WARL    mcause, 0x800000000000000B, 0x800000000000000B
+        WARL    mcause, 31, 31
+        // registers that must hold every value, or every even address
+        WARL    stval, -1, -1
+        WARL    mtval, -1, -1
+        WARL    sscratch, 0x5A5A5A5A5A5A5A5A, 0x5A5A5A5A5A5A5A5A
+        WARL    mscratch, 0xA5A5A5A5A5A5A5A5, 0xA5A5A5A5A5A5A5A5
+        WARL    sepc, -1, -2
+        WARL    mepc, -1, -2
+        WARL    stvec, 0xFFFFFFFFFFFFFFFD, 0xFFFFFFFFFFFFFFFD
         WARL    menvcfg, 1, 1                   // FIOM exists with Sv39
         WARL    senvcfg, 1, 1
         WARL    mcounteren, 7, 7

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# sw/build.sh coremark|dhrystone [-n iterations] [-f CLK_MHZ] [-a march] [-o out.mem] [-s]
+# sw/build.sh coremark|dhrystone [-n iterations] [-f CLK_MHZ] [-a march] [-o out.mem] [-s] [-c CLK_HZ]
+# -c: exact clock in Hz where it is not a whole number of MHz (for the seconds in the report)
 # -s: for the Linux SoC of fpga/arty_linux (DDR3): also writes out.bin, to be loaded by its boot ROM
 # Published figures use xPack riscv-none-elf-gcc 14.2.0. CoreMark sources are the
 # unmodified EEMBC files (md5 checked here); only port/ is ours.
 set -euo pipefail
 A=$(cd "$(dirname "$0")/.." && pwd); B=$1; shift
-MHZ=100; ARCH=rv64imac_zicsr; IT=""; SOC=""; OUT=$A/build/$B.mem
-while getopts n:f:a:o:s o; do case $o in n) IT=$OPTARG;; f) MHZ=$OPTARG;; a) ARCH=$OPTARG;; o) OUT=$OPTARG;; s) SOC=-DAF2_LINUX_SOC;; *) exit 1;; esac; done
+MHZ=100; ARCH=rv64imac_zicsr; IT=""; SOC=""; HZ=""; OUT=$A/build/$B.mem
+while getopts n:f:a:o:sc: o; do case $o in n) IT=$OPTARG;; f) MHZ=$OPTARG;; a) ARCH=$OPTARG;; o) OUT=$OPTARG;; s) SOC=-DAF2_LINUX_SOC;; c) HZ=$OPTARG;; *) exit 1;; esac; done
 GCC=${RISCV_PREFIX:-riscv-none-elf-}gcc; O=$(mktemp -d); trap 'rm -rf $O' EXIT; mkdir -p "$(dirname "$OUT")"
 T="-mbranch-cost=1 -fno-code-hoisting -fno-if-conversion2"
 case $B in
@@ -16,7 +17,7 @@ coremark)
   IT=${IT:-$((MHZ*50))}          # over 10 s of run time, as the CoreMark rules require
   $GCC -march=$ARCH -mabi=lp64 -mcmodel=medany $F -nostdlib -ffreestanding $SOC -Wl,--no-relax -I$C -I$C/port \
     -DITERATIONS=$IT -DPERFORMANCE_RUN=1 -DHAS_FLOAT=0 -DHAS_TIME_H=0 -DUSE_CLOCK=0 -DHAS_STDIO=0 -DHAS_PRINTF=0 \
-    -DMAIN_HAS_NOARGC=1 -DMEM_METHOD=MEM_STACK -DCLOCKS_PER_SEC=$((MHZ*1000000)) \
+    -DMAIN_HAS_NOARGC=1 -DMEM_METHOD=MEM_STACK -DCLOCKS_PER_SEC=${HZ:-$((MHZ*1000000))} \
     -DFLAGS_STR="\"-march=$ARCH $F\"" -DCOMPILER_FLAGS="\"-march=$ARCH $F\"" \
     -T $C/port/coremark.ld $C/port/cm_start.S $C/core_{list_join,main,matrix,state,util}.c $C/port/{core_portme,ee_printf}.c \
     -lc -lgcc -o $O/a.elf;;

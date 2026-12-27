@@ -5,7 +5,7 @@
 	chosen { bootargs = "earlycon=sbi console=ttyS0,115200 INIT_ARGS"; stdout-path = "serial0:115200n8"; };
 	aliases { serial0 = &uart0; };
 	cpus {
-		#address-cells = <1>; #size-cells = <0>; timebase-frequency = <50000000>;
+		#address-cells = <1>; #size-cells = <0>; timebase-frequency = <TIMEBASE>;
 		cpu0: cpu@0 {
 			device_type = "cpu"; reg = <0>; status = "okay"; compatible = "riscv";
 			riscv,isa = "rv64imafdc_zicntr_zicsr_zifencei"; riscv,isa-base = "rv64i";

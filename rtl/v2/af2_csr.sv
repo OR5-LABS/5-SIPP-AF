@@ -46,7 +46,7 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   logic [4:0]  fflags;
   assign fs_off_o = (fs == 2'd0); assign frm_o = frm;
   logic [63:0] mtvec, stvec, mscratch, sscratch, mepc, sepc, mtval, stval, cycle, instret;
-  logic [4:0]  mcause, scause;                // {interrupt, code}: holds every cause this core has
+  logic [63:0] mcause, scause;                // software may store any value (scause must hold codes 0 to 31)
   logic [2:0]  mcen, scen;
   logic        mfiom, sfiom;                  // envcfg.FIOM: must exist with Sv39; accesses are in order anyway
   logic        satp_m; logic [15:0] asid; logic [43:0] ppn;
@@ -79,7 +79,7 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
     12'h106: rdata = {61'd0, scen};                       12'h306: rdata = {61'd0, mcen};
     12'h140: rdata = sscratch;                            12'h340: rdata = mscratch;
     12'h141: rdata = sepc;                                12'h341: rdata = mepc;
-    12'h142: rdata = {scause[4], 59'd0, scause[3:0]};     12'h342: rdata = {mcause[4], 59'd0, mcause[3:0]};
+    12'h142: rdata = scause;                              12'h342: rdata = mcause;
     12'h143: rdata = stval;                               12'h343: rdata = mtval;
     12'h144: rdata = pos(ip & dlg);                       12'h344: rdata = pos(ip);
     12'h001: rdata = {59'd0, fflags};                     12'h002: rdata = {61'd0, frm};
@@ -141,10 +141,10 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
       if (fp_wr || (fp_done && fp_flags != 5'd0)) fs <= 2'd3;
       if (retire) instret <= instret + 64'd1;
       if (trap && to_s) begin
-        sepc <= {trap_epc[63:1], 1'b0}; scause <= {trap_irq, trap_cause}; stval <= trap_tval;
+        sepc <= {trap_epc[63:1], 1'b0}; scause <= {trap_irq, 59'd0, trap_cause}; stval <= trap_tval;
         spie <= sie; sie <= 1'b0; spp <= priv[0]; priv <= PRV_S;
       end else if (trap) begin
-        mepc <= {trap_epc[63:1], 1'b0}; mcause <= {trap_irq, trap_cause}; mtval <= trap_tval;
+        mepc <= {trap_epc[63:1], 1'b0}; mcause <= {trap_irq, 59'd0, trap_cause}; mtval <= trap_tval;
         mpie <= mie; mie <= 1'b0; mpp <= priv; priv <= PRV_M;
       end else if (mret) begin
         mie <= mpie; mpie <= 1'b1; priv <= mpp; mpp <= PRV_U; if (mpp != PRV_M) mprv <= 1'b0;
@@ -175,8 +175,8 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
         12'h140: sscratch <= nv;
         12'h341: mepc <= {nv[63:1], 1'b0};
         12'h141: sepc <= {nv[63:1], 1'b0};
-        12'h342: mcause <= {nv[63], nv[3:0]};
-        12'h142: scause <= {nv[63], nv[3:0]};
+        12'h342: mcause <= nv;
+        12'h142: scause <= nv;
         12'h343: mtval <= nv;
         12'h143: stval <= nv;
         12'h344: {seip_sw, stip, ssip} <= {nv[9], nv[5], nv[1]};

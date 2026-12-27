@@ -25,17 +25,21 @@ one in the bitstream that ran Linux and the benchmarks on the board. A line with
 | the same, shorter | `a4537cf` | 600,000 instructions with 3,834 interrupts, no difference |
 | FPU alone: Berkeley TestFloat | see `verif/v2/fpu` | sampled level 1: no failure |
 | Memory system alone: random traffic against a reference model, `verif/v2/mem` | `0f157a5` | 200 of 200 runs pass |
+| RISC-V Architectural Certification Tests on the whole design, `verif/act` | `e01d000` | 572 of 579 pass; fixes pending |
 | Linux boot on the simulated system, `verif/soc` | `e01d000` | 0 of 11 checks failed (`verif/results/linux_sim_first_boot.txt`) |
 | Serial loader of the boot ROM, `verif/soc` | `e01d000` | pass |
 
 The one failure in riscv-tests is `rv64ui-ma_data`: it needs accesses that cross a 64-byte line, which trap by design.
+
+The 7 failures of the certification run (`verif/results/certification_e01d000_first_run.txt`): `scause` keeps only 4 bits of the code instead of
+5 (2 tests, a bug); WFI in U-mode ends at once where the reference model expects an illegal instruction (3 tests, both are allowed); the
+description of the core stated a reservation of 8 bytes, the cache reserves 64 (2 tests, no fault of the core).
 
 Bugs put in on purpose to check the benches: a store behind a late branch that is not withdrawn, and a branch that never yields to an
 interrupt; `verif/lockstep` finds both.
 
 ## Not done, or not finished
 
-- **RISC-V Architectural Certification Tests on the whole design:** compiled, first full run not finished. Description of the core: `verif/act/mkconfig.py`.
 - Long random runs on the final version. The figures above are short runs on the versions named.
 - Random programs with changing PMP settings, and interrupts that interrupt a handler, on the whole design. The second is covered on the core alone.
 - Not generated in the comparison with Spike, because both behaviours are legal or configured differently: accesses that cross a line, a

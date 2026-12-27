@@ -1,6 +1,6 @@
 # build.tcl - vivado -mode batch -source build.tcl -tclargs <repository> <work directory> <bootrom.mem> [CORE_DIV] [CLK_HZ]
 # Bitstream of the Linux SoC. The core clock is 1000 MHz / CORE_DIV (20: 50 MHz). Exits with an error, without a
-# bitstream, if timing is not met. The device tree (sw/linux/af2.dts) must state the same clock as timebase.
+# bitstream, if timing is not met. Core clocks above 55 MHz use the slower, stronger directives. The device tree (sw/linux/af2.dts) must state the same clock as timebase.
 lassign $argv root out rom div hz
 if {$div eq ""} { set div 20.0; set hz 50000000 }
 set_param general.maxThreads 4
@@ -25,7 +25,13 @@ set_property include_dirs $v [current_fileset]
 synth_ip [get_ips arty_ddr3]
 synth_design -top arty_linux_top -part xc7a100tcsg324-1 -generic CORE_DIV=$div -generic CLK_HZ=$hz
 write_checkpoint -force $out/synth.dcp
-opt_design; place_design; phys_opt_design; route_design; phys_opt_design
+if {$div >= 18} { opt_design; place_design; phys_opt_design; route_design; phys_opt_design } else {
+  opt_design -directive Explore
+  place_design -directive ExtraTimingOpt
+  phys_opt_design -directive AggressiveExplore
+  route_design -directive AggressiveExplore
+  phys_opt_design -directive AggressiveExplore
+}
 report_utilization -hierarchical -hierarchical_depth 4 -file $out/util.rpt
 report_timing_summary -file $out/timing.rpt
 report_timing -max_paths 30 -nworst 1 -unique_pins -file $out/paths.rpt

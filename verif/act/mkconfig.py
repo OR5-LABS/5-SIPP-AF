@@ -19,8 +19,8 @@ for k in list(p):
     if k.startswith(("HPM_COUNTER", "COUNTINHIBIT", "CACHE_BLOCK", "FORCE_UPGRADE", "MUTABLE_MISA_B")): p.pop(k)
 en = [i < 3 for i in range(32)]                       # CY, TM, IR
 p.update({
-    "LRSC_FAIL_ON_NON_EXACT_LRSC": False, "LRSC_MISALIGNED_BEHAVIOR": "always raise misaligned exception",
-    "WFI_U_MODE": True, "WFI_FINITE": True, "ASID_WIDTH": 16,
+    "LRSC_FAIL_ON_NON_EXACT_LRSC": False, "LRSC_RESERVATION_STRATEGY": "reserve naturally-aligned 64-byte region", "LRSC_MISALIGNED_BEHAVIOR": "always raise misaligned exception",
+    "WFI_U_MODE": False, "WFI_FINITE": True, "ASID_WIDTH": 16,
     "SCOUNTENABLE_EN": en, "MCOUNTENABLE_EN": en, "HPM_COUNTER_EN": [False] * 32, "MCOUNTINHIBIT_IMPLEMENTED": False,
     "STVEC_BASE_ALIGNMENT_VECTORED": 4, "MTVEC_BASE_ALIGNMENT_VECTORED": 4,
     "MARCHID_IMPLEMENTED": False, "MIMPID_IMPLEMENTED": False, "VENDOR_ID_BANK": 0, "VENDOR_ID_OFFSET": 0,
@@ -44,9 +44,9 @@ m["pmp"].update({"count": 16, "usable_count": 8, "grain": 10, "na4_supported": F
 m["misaligned"]["exceptions"]["amo"] = m["misaligned"]["exceptions"]["lrsc"] = {"Some": "AlignmentException"}
 for r in m["regions"]:
     if r["attributes"]["mem_type"] == "MainMemory": r["attributes"]["supports_cbo_zero"] = False
-j["platform"].update({"vendorid": 0, "archid": 0, "impid": 0, "wfi_is_nop": False, "wfi_available_to_user_mode": True, "max_time_to_wait": 0})
-j["platform"]["reservation"].update({"reservation_set_size_exp": 3, "require_exact_reservation_addr": False,
-                                     "invalidate_on_same_hart_store": True, "invalidate_on_xret": False})
+j["platform"].update({"vendorid": 0, "archid": 0, "impid": 0, "wfi_is_nop": False, "wfi_available_to_user_mode": False, "max_time_to_wait": 0})
+j["platform"]["reservation"].update({"reservation_set_size_exp": 6, "require_exact_reservation_addr": False,
+                                     "invalidate_on_same_hart_store": False, "invalidate_on_xret": False})
 for k, v in j["extensions"].items():
     if isinstance(v, dict) and "supported" in v: v["supported"] = k in keep
 j["extensions"]["Svbare"]["sfence_vma_illegal_if_svbare_only"] = False

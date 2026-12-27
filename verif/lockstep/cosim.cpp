@@ -16,7 +16,7 @@ static u32 F, MIE=0xAAA; // MIE: interrupts that programs may enable
 static s64 sx(u64 v,int b){return (s64)(v<<(64-b))>>(64-b);}
 struct ISS{
   uint8_t m[MS]; u64 x[32]; u64 pc=B; int pr=3; u64 mst=0,medeleg=0,mideleg=0,mie=0,sw=0,mtvec=0,stvec=0,mscr=0,sscr=0,mepc=0,sepc=0,mca=0,sca=0,mtv=0,stv=0,inst=0,mcen=0,scen=0; bool rsv=false; u64 ra=0;
-  bool spike=false,spst=false; // follow Spike in two choices the ISA leaves open: a store of this hart keeps the reservation, WFI traps in U-mode
+  bool spike=false,spst=false; // follow Spike in a choice the ISA leaves open: a store of this hart keeps the reservation
   bool we,trapped,st,isfi; int rd; u64 val,sa,sd; int sn; u64 nd; bool usend; // nd: value read by the DUT for free-running counters
   static bool in(u64 a){return a>=B&&a<B+MS;}
   u64 rb(u64 a,int n){u64 v=0;for(int i=0;i<n;i++)v|=(u64)m[a-B+i]<<(8*i);return v;}
@@ -34,8 +34,8 @@ struct ISS{
      case 0xC00:case 0xC01:case 0xC02:{int k=a&3;if(pr<3&&!(mcen>>k&1))return false;if(pr==0&&!(scen>>k&1))return false;v=k==2?inst:nd;return true;}
      case 0x7A0:case 0x7A1:case 0x7A2:case 0x7A3:case 0x10A:case 0x30A:case 0x320:case 0xF11:case 0xF12:case 0xF13:case 0xF14:case 0xF15:v=0;return true; }
     if((a>=0x323&&a<0x340)||(a>=0xB03&&a<0xB20)){v=0;return true;} return false; }
-  void csrw(u32 a,u64 v){ switch(a){ case 0x100:mst=(mst&~0x80122ull)|(v&0x80122);break;case 0x104:mie=(mie&~mideleg)|(v&mideleg);break;case 0x105:stvec=v&~2ull;break;case 0x106:scen=v&7;break;case 0x140:sscr=v;break;case 0x141:sepc=v&~1ull;break;case 0x142:sca=v&0x800000000000000Full;break;case 0x143:stv=v;break;case 0x144:if(mideleg&2)sw=(sw&~2ull)|(v&2);break;
-     case 0x300:{u64 k=0x7A01AA;mst=(mst&~k)|(v&k);if((v>>11&3)!=2)mst=(mst&~0x1800ull)|(v&0x1800);break;} case 0x302:medeleg=v&0x3FE;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2ull;break;case 0x306:mcen=v&7;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1ull;break;case 0x342:mca=v&0x800000000000000Full;break;case 0x343:mtv=v;break;case 0x344:sw=v&0x222;break; } }
+  void csrw(u32 a,u64 v){ switch(a){ case 0x100:mst=(mst&~0x80122ull)|(v&0x80122);break;case 0x104:mie=(mie&~mideleg)|(v&mideleg);break;case 0x105:stvec=v&~2ull;break;case 0x106:scen=v&7;break;case 0x140:sscr=v;break;case 0x141:sepc=v&~1ull;break;case 0x142:sca=v;break;case 0x143:stv=v;break;case 0x144:if(mideleg&2)sw=(sw&~2ull)|(v&2);break;
+     case 0x300:{u64 k=0x7A01AA;mst=(mst&~k)|(v&k);if((v>>11&3)!=2)mst=(mst&~0x1800ull)|(v&0x1800);break;} case 0x302:medeleg=v&0x3FE;break;case 0x303:mideleg=v&0x222;break;case 0x304:mie=v&0xAAA;break;case 0x305:mtvec=v&~2ull;break;case 0x306:mcen=v&7;break;case 0x340:mscr=v;break;case 0x341:mepc=v&~1ull;break;case 0x342:mca=v;break;case 0x343:mtv=v;break;case 0x344:sw=v&0x222;break; } }
   static u32 Ie(s32 im,u32 a,u32 f,u32 d,u32 o){return (u32)im<<20|a<<15|f<<12|d<<7|o;}
   static u32 Se(u32 im,u32 r2,u32 a,u32 f){return (im>>5&127)<<25|r2<<20|a<<15|f<<12|(im&31)<<7|0x23;}
   static u32 Re(u32 f7,u32 b,u32 a,u32 f,u32 d,u32 o){return f7<<25|b<<20|a<<15|f<<12|d<<7|o;}
@@ -78,7 +78,7 @@ struct ISS{
           switch(i){case 0x73:trap(false,8+pr,0,p);return;case 0x100073:trap(false,3,p,p);return;
            case 0x30200073:{if(pr<3){ill();return;}n=mepc;int np=mst>>11&3;mst=(mst&~0x1888ull)|((mst>>7&1)<<3)|0x80;if(np!=3)mst&=~0x20000ull;pr=np;break;}
            case 0x10200073:{if(pr==0||(pr==1&&(mst>>22&1))){ill();return;}n=sepc;int np=mst>>8&1;mst=(mst&~0x20122ull)|((mst>>5&1)<<1)|0x20;pr=np;break;}
-           case 0x10500073:if(pr<3&&((mst>>21&1)||(spike&&!pr))){ill();return;}break; default:ill();return;}break;}
+           case 0x10500073:if(!pr||(pr<3&&(mst>>21&1))){ill();return;}break; default:ill();return;}break;}
         if(f3==4){ill();return;}u32 c=i>>20;u64 v,s=(f3&4)?r1:a;bool wt=(f3&3)==1||r1;if(!csr(c,v)||(wt&&(c>>10)==3)){ill();return;}
         r=v;w=1;if(wt){u64 o=c==0x344?((v&~0x200ull)|(sw&0x200)):v;u64 q=(f3&3)==1?s:(f3&3)==2?o|s:o&~s;if(c==0xB02)inst=q-1;else csrw(c,q);}break;} // a write of minstret replaces its own increment
      default:ill();return;}
