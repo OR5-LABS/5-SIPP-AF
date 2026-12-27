@@ -89,6 +89,11 @@ invalidates I. Uncached region below 0x8000_0000. Refill bus: AXI4, 64 bits, 8-b
 15. Data cycles of a hit: load, store and fetch 1. They take 2 when the line is used for the first time after a
     refill, a fence, a satp, PMP, SUM or MXR change, or through another virtual address or mode. LR 2, SC and
     AMO 3. The core must not depend on these numbers, only on `dm_valid` and `if_valid`.
+16. Limitation: a bus error on the write-back of a cache line is ignored. The store has retired long before, so a
+    precise exception is not possible. Loads, fetches, page-table reads, refills and uncached stores do report bus
+    errors. On the Arty a line is written back only after it was read without an error.
+    Future work: an error pulse from the D-cache (`b_v && b_err && !wunc` in af2_mem_dcache.sv), a sticky bit in
+    the SoC that software reads and clears, and an interrupt from it. This gives an imprecise report. Not built.
 
 ## Verification gates (each part, before integration)
 | Part | Gate |
