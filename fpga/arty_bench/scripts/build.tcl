@@ -6,7 +6,7 @@ set rtl  [file normalize $root/../../rtl/v2]
 file mkdir $out
 file copy -force [file normalize $mem] $out/firmware.mem
 cd $out
-foreach m {pkg fpu_pkg decode rvc alu div mul csr tage core tcm} { read_verilog -sv $rtl/af2_$m.sv }
+foreach m {pkg fpu_pkg mem_pkg decode rvc alu div mul csr tage fpu_lzc fpu core mem_ram mem_tlb mem_pmp mem_walker mem_icache mem_dcache mem_top top} { read_verilog -sv $rtl/af2_$m.sv }
 read_verilog -sv $root/rtl/arty_soc.sv $root/rtl/arty_top.sv
 read_xdc $root/rtl/arty_a7_100t.xdc
 read_mem firmware.mem
