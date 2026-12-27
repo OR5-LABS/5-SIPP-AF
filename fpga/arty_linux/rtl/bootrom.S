@@ -1,11 +1,13 @@
 // bootrom.S - first code of the Linux SoC, at 0x1_0000. Prints a banner on the UART (115200 8N1), checks the address
 // lines and the first 1 MB of the memory through the D-cache, then waits for one of: 'j' = jump to 0x8000_0000 (memory
 // already loaded), 'm' = check all 256 MB, 'l' = load over the UART:
-//   switch to 1.5 Mbaud and send 'R'; host sends length (8 bytes, little endian) and the image; the ROM answers with
+//   switch to 1.5 Mbaud and send 'R' about every 2 ms until the host answers (it needs time to change its own
+//   speed); host sends length (8 bytes, little endian) and the image; the ROM answers with
 //   the 32-bit sum of all bytes (8 hex digits, newline) and waits again.
 // A simulation that fills the memory itself writes 0x424F4F54 ("BOOT") to 0x8FFF_FFF8: then the ROM jumps at once.
 // On the board that word is random after power-up; a chance match only skips the menu.
         .option norvc
+        .option norelax
         .globl  _start
 _start: li      s0, 0x10000000          // UART
         li      s1, 0x80000000
@@ -15,6 +17,10 @@ _start: li      s0, 0x10000000          // UART
         beq     t1, t2, go
         li      a0, 26                  // 48 MHz / 16 / 115200
         call    baud
+        li      t1, 20000               // an idle line first, so that the receiver finds the first start bit
+9:      lw      t0, 20(s0)
+        addi    t1, t1, -1
+        bnez    t1, 9b
         lla     a1, hello
         call    puts
         call    lines
@@ -36,9 +42,16 @@ wait:   call    getc
         call    drain
         li      a0, 2                   // 1.5 Mbaud
         call    baud
-        li      a0, 'R'
+6:      li      a0, 'R'
         call    putc
-        li      s2, 0                   // length
+        li      t1, 20000               // reads of the line status
+7:      lw      t0, 20(s0)
+        andi    t0, t0, 1
+        bnez    t0, 8f
+        addi    t1, t1, -1
+        bnez    t1, 7b
+        j       6b
+8:      li      s2, 0                   // length
         li      s3, 0
 1:      call    getc
         sll     a0, a0, s3

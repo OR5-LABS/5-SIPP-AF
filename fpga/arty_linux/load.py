@@ -33,7 +33,7 @@ if b"FAILED at" in seen: say("DDR3 CHECK FAILED"); sys.exit(1)
 if seen.count(b": ok") < 2: say("banner without two DDR3 results"); sys.exit(1)
 say("boot ROM and DDR3 check ok")
 if not a.image: sys.exit(0)
-img = open(a.image, "rb").read(); time.sleep(0.1); seen = b""; os.write(fd, b"l"); time.sleep(0.05); baud(1500000); expect(b"R", 3, False)
+img = open(a.image, "rb").read(); time.sleep(0.1); seen = b""; os.write(fd, b"l"); time.sleep(0.05); baud(1500000); termios.tcflush(fd, termios.TCIFLUSH); seen = b""; expect(b"R", 3, False)
 say(f"loading {len(img)} bytes at 1.5 Mbaud, about {len(img) / 150000:.0f} s"); t1 = time.time(); seen = b""; os.write(fd, struct.pack("<Q", len(img))); i = 0
 while i < len(img): i += os.write(fd, img[i:i + 4096])
 termios.tcdrain(fd); expect(b"\n", 30, False); want = b"%08x" % (sum(img) & 0xFFFFFFFF)

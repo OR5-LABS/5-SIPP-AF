@@ -15,7 +15,7 @@ typedef uint64_t u64; typedef uint32_t u32; struct Rd{u64 a;int len,size,burst,i
 // serial line, bit times in 1/1000 clocks
 struct Line{ double bit=434.0; std::deque<int> q; int b=0; double t=0; int sh=1; bool lvl=true; void send(int c){q.push_back(c);} bool step(){ if(!b){if(q.empty())return lvl=true;sh=(q.front()<<1)|0x600;q.pop_front();b=11;t=bit;} lvl=sh&1; t-=1; if(t<=0){sh>>=1;b--;t+=bit;} return lvl; } };
 struct Recv{ double bit=434.0; int b=0; double t=0; int sh=0; int step(bool l){ if(!b){if(!l){b=9;t=bit*1.5;sh=0;}return -1;} t-=1; if(t<=0){t+=bit; b--; if(b==0)return l?sh:-2; sh|=l<<(8-b);} return -1; } };
-int main(int c,char**v){ u64 mx=400,lat=20,at=0; bool ser=false,tp=false; const char*fn=0; std::string ty; for(int i=1;i<c;i++){std::string s=v[i];if(s.rfind("+max=",0)==0)mx=strtoull(v[i]+5,0,0);else if(s.rfind("+lat=",0)==0)lat=strtoull(v[i]+5,0,0);else if(s.rfind("+at=",0)==0)at=strtoull(v[i]+4,0,0);else if(s.rfind("+type=",0)==0)ty=v[i]+6;else if(s=="+uart")ser=true;else if(s=="+traps")tp=true;else fn=v[i];}
+int main(int c,char**v){ setvbuf(stdout,0,_IONBF,0); u64 mx=400,lat=20,at=0; bool ser=false,tp=false; const char*fn=0; std::string ty; for(int i=1;i<c;i++){std::string s=v[i];if(s.rfind("+max=",0)==0)mx=strtoull(v[i]+5,0,0);else if(s.rfind("+lat=",0)==0)lat=strtoull(v[i]+5,0,0);else if(s.rfind("+at=",0)==0)at=strtoull(v[i]+4,0,0);else if(s.rfind("+type=",0)==0)ty=v[i]+6;else if(s=="+uart")ser=true;else if(s=="+traps")tp=true;else fn=v[i];}
  mx*=1000000;at*=1000000;std::vector<uint8_t>ram(1u<<28);std::vector<uint8_t>im;FILE*f=fn?fopen(fn,"rb"):0;if(!f){fprintf(stderr,"no image\n");return 2;}{static uint8_t b[1<<16];size_t n;while((n=fread(b,1,sizeof b,f))>0)im.insert(im.end(),b,b+n);}fclose(f);
  if(!ser){memcpy(&ram[0],&im[0],im.size());u32 m=0x424F4F54;memcpy(&ram[0x0FFFFFF8],&m,4);}
  VerilatedContext x;Vtb_soc t{&x};std::deque<Rd>R;std::deque<u64>BQ;bool wo=false;u64 wa=0;int wsz=0;u64 ins=0,irq[16]={0},exc[16]={0},pc=0;Line L;Recv Q;std::string got;int phase=ser?0:9;size_t typed=0;u64 sum=0;
@@ -29,7 +29,8 @@ int main(int c,char**v){ u64 mx=400,lat=20,at=0; bool ser=false,tp=false; const 
    if(phase==0&&got.find("j = jump")!=std::string::npos&&got.back()=='\n'){L.send('l');phase=1;got.clear();Q.bit=L.bit; }
    else if(phase==1&&L.q.empty()&&!L.b){phase=2;Q.bit=50e6/1.5e6;got.clear();Q.b=0;}
    else if(phase==2&&!got.empty()&&got.back()=='R'){L.bit=50e6/1.5e6;u64 n=im.size();for(int i=0;i<8;i++)L.send(n>>(8*i)&255);for(auto b:im){L.send(b);sum+=b;}phase=3;got.clear();fprintf(stderr,"loader ready, sending %lu bytes\n",n);}
-   else if(phase==3&&got.find('\n')!=std::string::npos){char e[16];snprintf(e,16,"%08x\n",(u32)sum);printf("loader sum %s, expected %s",got.substr(0,8).c_str(),e);if(got!=e||memcmp(&ram[0],&im[0],0)){printf("LOAD FAILED\n");return 1;}phase=4;quiet=k;}
+   else if(phase==3&&got.find('\n')!=std::string::npos){while(!got.empty()&&got[0]=='R')got.erase(0,1); // the ROM repeats 'R' until it hears the host
+    char e[16];snprintf(e,16,"%08x\n",(u32)sum);printf("loader sum %s, expected %s",got.substr(0,8).c_str(),e);if(got!=e||memcmp(&ram[0],&im[0],0)){printf("LOAD FAILED\n");return 1;}phase=4;quiet=k;}
    else if(phase==4&&k-quiet>20000){L.bit=434.0;L.send('j');phase=9;} }
   else if(typed<ty.size()&&k>at&&L.q.empty()&&!L.b){L.send(ty[typed]=='|'?'\r':ty[typed]);typed++;}
   if(!t.rst&&t.tx_we&&phase==9){putchar(t.tx_d);if(t.tx_d=='\n')fflush(stdout);}
