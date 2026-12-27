@@ -1,6 +1,6 @@
 # 5-SIPP-AF v2: tests
 
-What was run, on which version, with which result, and what was not run. Version: commit `b9d7e1f` of `rtl/v2`. A line that names another
+What was run, on which version, and with which result. Version: commit `b9d7e1f` of `rtl/v2`. A line that names another
 commit was run on that one.
 
 ## On the board (Arty A7-100T, 70.18 MHz, DDR3)

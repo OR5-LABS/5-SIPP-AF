@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/Linux-boots%20on%20FPGA-2ea44f" alt="Linux"/>
   <img src="https://img.shields.io/badge/CoreMark%2FMHz-2.95-0969da" alt="CoreMark/MHz"/>
   <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.81-0969da" alt="DMIPS/MHz"/>
-  <img src="https://img.shields.io/badge/Certification-579%2F579-2ea44f" alt="Certification"/>
+  <img src="https://img.shields.io/badge/riscv--arch--test-579%2F579-2ea44f" alt="riscv-arch-test"/>
   <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
 </p>
 
@@ -98,7 +98,7 @@ INIT: 0 checks failed
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V certification tests (`riscv-arch-test`, Sail reference) | **579 / 579** |
+| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **579 / 579** |
 | Random programs compared with Spike, whole design | 8 million instructions, 21,251 interrupts, no difference |
 | Random-instruction lockstep, core alone | 6 million instructions, 37,408 interrupts, 0 mismatches |
 | Memory system against a reference model | 200 / 200 runs of 200,000 cycles |
