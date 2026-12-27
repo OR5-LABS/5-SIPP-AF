@@ -27,18 +27,18 @@ module arty_ddr3_soc #(parameter real CORE_DIV = 20.0) (
   axi_cdc #(.AW(28)) u_cdc (.s_clk(core_clk), .s_rst(core_rst), .m_clk(clk), .m_rst(rst),
     .s_awvalid, .s_awready, .s_awaddr, .s_awid, .s_awlen, .s_awsize, .s_awburst, .s_wvalid, .s_wready, .s_wdata, .s_wstrb, .s_wlast, .s_bvalid, .s_bready,
     .s_bresp, .s_bid, .s_arvalid, .s_arready, .s_araddr, .s_arid, .s_arlen, .s_arsize, .s_arburst, .s_rvalid, .s_rready, .s_rdata, .s_rresp, .s_rid,
-    .s_rlast, .s_n, .s_p, .s_n, .s_n, .s_n,
+    .s_rlast, 
     .m_awvalid(m_awvalid), .m_awready(m_awready), .m_awaddr(m_awaddr), .m_awid(m_awid), .m_awlen(m_awlen), .m_awsize(m_awsize), .m_awburst(m_awburst),
     .m_wvalid(m_wvalid), .m_wready(m_wready), .m_wdata(m_wdata), .m_wstrb(m_wstrb), .m_wlast(m_wlast), .m_bvalid(m_bvalid), .m_bready(m_bready),
     .m_bresp(m_bresp), .m_bid(m_bid), .m_arvalid(m_arvalid), .m_arready(m_arready), .m_araddr(m_araddr), .m_arid(m_arid), .m_arlen(m_arlen),
     .m_arsize(m_arsize), .m_arburst(m_arburst), .m_rvalid(m_rvalid), .m_rready(m_rready), .m_rdata(m_rdata), .m_rresp(m_rresp), .m_rid(m_rid),
-    .m_rlast(m_rlast), .m_n(m_n), .m_p(m_p), .m_n(m_n), .m_n(m_n), .m_n(m_n));
+    .m_rlast(m_rlast));
   arty_ddr3_axi #(.CORE_DIV(CORE_DIV)) u_ddr (.CLK100, .ck_rst, .clk, .rst, .calib, .core_clk,
     .s_awvalid(m_awvalid), .s_awready(m_awready), .s_awaddr(m_awaddr), .s_awid(m_awid), .s_awlen(m_awlen), .s_awsize(m_awsize), .s_awburst(m_awburst),
     .s_wvalid(m_wvalid), .s_wready(m_wready), .s_wdata(m_wdata), .s_wstrb(m_wstrb), .s_wlast(m_wlast), .s_bvalid(m_bvalid), .s_bready(m_bready),
     .s_bresp(m_bresp), .s_bid(m_bid), .s_arvalid(m_arvalid), .s_arready(m_arready), .s_araddr(m_araddr), .s_arid(m_arid), .s_arlen(m_arlen),
     .s_arsize(m_arsize), .s_arburst(m_arburst), .s_rvalid(m_rvalid), .s_rready(m_rready), .s_rdata(m_rdata), .s_rresp(m_rresp), .s_rid(m_rid),
-    .s_rlast(m_rlast), .s_n(m_n), .s_p(m_p), .s_n(m_n), .s_n(m_n), .s_n(m_n),
+    .s_rlast(m_rlast), 
     .ddr3_dq, .ddr3_dqs_n, .ddr3_dqs_p, .ddr3_addr, .ddr3_ba, .ddr3_ras_n, .ddr3_cas_n, .ddr3_we_n, .ddr3_reset_n,
     .ddr3_ck_p, .ddr3_ck_n, .ddr3_cke, .ddr3_cs_n, .ddr3_dm, .ddr3_odt);
 endmodule
