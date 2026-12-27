@@ -1,4 +1,6 @@
 5-SIPP-AF v2, core + FPU + MMU + PMP + L1 caches (af2_top), simulation, 2026-12-27. Interim: short runs only.
+RTL: rtl/v2 of commit 82ada47 (sha256 of the concatenated af2_*.sv files: 337468bd8cc84630...). A first run on the older memory
+system (0f157a5) gave the same scores.
 
 riscv-tests -p- (rv64ui um ua uc uf ud mi si), AXI memory with 20 cycles delay: 134 of 135 passed.
   Failed: rv64ui-ma_data (accesses that cross a 64-byte line trap by contract).
@@ -13,3 +15,5 @@ Benchmarks (verif/top/vtop, read data starts 30 cycles after the address), same 
 Benchmark SoC of fpga/arty_bench (block RAM behind AXI) in simulation: CoreMark/MHz 2.952, DMIPS/MHz 1.801 (rv64ima).
 
 Not measured: Fmax and area of the joined design, board, certification tests, long random runs on this RTL.
+Core alone (2f07b8e, before the MEM-stage ALU and the FPU join), Arty A7-100T (-1), quick place and route: 81.8 MHz, 6,065 LUT, 12 DSP.
+Core alone, current RTL: 600,000 lockstep instructions with 3,895 interrupts, no mismatch (verif/lockstep).
