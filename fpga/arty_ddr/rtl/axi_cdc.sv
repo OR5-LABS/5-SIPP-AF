@@ -1,5 +1,7 @@
 // axi_cdc.sv - AXI4 clock crossing: one asynchronous FIFO per channel. Both sides must leave reset only
 // after both have been in reset together, and before the first transfer.
+// The memory is read into a register of the reading clock, only when the synchronised pointer shows that the
+// word is complete, so no logic outside the FIFO sees a signal of the other clock.
 module cdc_fifo #(parameter int W = 8, parameter int A = 3) (   // depth 2**A, Gray pointers, two synchroniser stages
   input  logic wclk, wrst, input logic wv, output logic wr, input logic [W-1:0] wd,
   input  logic rclk, rrst, output logic rv, input logic rr, output logic [W-1:0] rd
@@ -8,9 +10,8 @@ module cdc_fifo #(parameter int W = 8, parameter int A = 3) (   // depth 2**A, G
   logic [A:0] wb, wg, rb, rg;
   (* ASYNC_REG = "TRUE" *) logic [A:0] wg1, wg2, rg1, rg2;
   assign wr = (wg != {~rg2[A:A-1], rg2[A-2:0]});
-  assign rv = (rg != wg2);
-  assign rd = mem[rb[A-1:0]];
-  wire [A:0] wn = wb + (A+1)'(wv && wr), rn = rb + (A+1)'(rv && rr);
+  wire       load = (rg != wg2) && (!rv || rr);
+  wire [A:0] wn = wb + (A+1)'(wv && wr), rn = rb + (A+1)'(load);
   always_ff @(posedge wclk) begin
     if (wv && wr) mem[wb[A-1:0]] <= wd;
     wb <= wn; wg <= wn ^ (wn >> 1); {rg2, rg1} <= {rg1, rg};
@@ -18,7 +19,8 @@ module cdc_fifo #(parameter int W = 8, parameter int A = 3) (   // depth 2**A, G
   end
   always_ff @(posedge rclk) begin
     rb <= rn; rg <= rn ^ (rn >> 1); {wg2, wg1} <= {wg1, wg};
-    if (rrst) begin rb <= '0; rg <= '0; wg1 <= '0; wg2 <= '0; end
+    if (load) begin rd <= mem[rb[A-1:0]]; rv <= 1'b1; end else if (rr) rv <= 1'b0;
+    if (rrst) begin rv <= 1'b0; rb <= '0; rg <= '0; wg1 <= '0; wg2 <= '0; end
   end
 endmodule
 

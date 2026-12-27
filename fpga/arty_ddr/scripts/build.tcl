@@ -23,6 +23,13 @@ report_timing_summary -file $out/timing.rpt
 report_drc -file $out/drc.rpt
 report_methodology -file $out/meth.rpt
 report_clocks -file $out/clocks.rpt
+# the two user clocks: only two-stage pointer synchronisers (CDC-6), the reset (CDC-9) and enabled registers
+# that load a stable word (CDC-15, CDC-26) are allowed
+set core_c [get_clocks -of_objects [get_pins -hierarchical -filter {NAME =~ *u_ddr/u_mmcm/CLKOUT0}]]
+set ui_c   [get_clocks -of_objects [get_pins -hierarchical -filter {NAME =~ *u_ddr3_infrastructure/gen_mmcm.mmcm_i/CLKFBOUT}]]
+report_cdc -details -from $core_c -to $ui_c -file $out/cdc_out.rpt
+report_cdc -details -from $ui_c -to $core_c -file $out/cdc_in.rpt
+foreach f {cdc_out cdc_in} { set t [read [open $out/$f.rpt]]; foreach {l id sev n} [regexp -all -inline -line {^(CDC-\d+)\s+(\w+)\s+(\d+)} $t] { puts "RESULT $f $id $sev $n"; if {$sev eq "Critical"} { puts "ERROR: unsafe crossing $id, see $out/$f.rpt" } } }
 report_io -file $out/io.rpt
 write_checkpoint -force $out/routed.dcp
 puts "RESULT WNS=[get_property SLACK [get_timing_paths -max_paths 1 -setup]] WHS=[get_property SLACK [get_timing_paths -max_paths 1 -hold]]"
