@@ -308,7 +308,12 @@ int main(int argc,char **argv){
         auto cand=results(iva,isg,ipriv,4,false); int seen=-1; std::string msg;
         for(size_t k=0;k<cand.size() && seen<0;k++){ Tr r=cand[k]; int xf=r.fault; const char *why=r.why; if(!xf && !ref.p(r.pa&~3ULL)) xf=2,why="bus_error";
           bool ok=(int)t->if_fault==xf, oldv=false; u32 c=0; u64 w=r.pa>>2;
-          if(ok && !xf){ c=ref.rd(w<<2,4); ok=t->if_rdata==c; auto h=hist.find(w); if(!ok && h!=hist.end()) for(u32 v:h->second) if(v==t->if_rdata){ ok=oldv=true; break; } }
+          if(ok && !xf){ c=ref.rd(w<<2,4); ok=t->if_rdata==c; auto h=hist.find(w); if(!ok && h!=hist.end()) for(u32 v:h->second) if(v==t->if_rdata){ ok=oldv=true; break; }
+            // An uncached store that has reached the device but is not acknowledged yet: it can no longer be killed, and
+            // fetches are not ordered against it without FENCE.I, so the new value is allowed too.
+            if(!ok && !devlog_.empty() && devlog_.front().wr && (devlog_.front().a>>3)==(w>>1)){ const Dev &e=devlog_.front(); u32 n=c;
+              for(int b=0;b<4;b++){ int l=(w&1)*4+b; if(e.strb>>l&1) n=(n&~(0xffu<<(8*b)))|((u32)(e.d>>(8*l)&0xff)<<(8*b)); }
+              if(t->if_rdata==n){ ok=true; cov["fetch_sees_store_on_bus"]++; } } }
           if(!ok){ if(k==0) msg="if_fault "+std::to_string(t->if_fault)+" expected "+std::to_string(xf)+" ("+why+") data "+hx(t->if_rdata)+" expected "+hx(c)+" va "+hx(iva)+" pa "+hx(r.pa); continue; }
           seen=k; if(k) cov[window?"i_other_result_in_window":"i_global_entry_of_other_space"]++; if(oldv) cov["fetch_old_before_fence_i"]++;
           if(xf){ n_iflt++; cov[std::string("i_fault_")+why]++; } else { if(r.lvl>0) cov["i_superpage"]++; n_fetch++; } }
