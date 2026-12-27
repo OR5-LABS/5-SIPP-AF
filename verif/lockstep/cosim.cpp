@@ -113,6 +113,8 @@ struct Gen{ std::mt19937_64 g; uint8_t*m; u32 pc=0; u32 R(u32 n){return g()%n;}
  u32 lowcsr(){static const u32 c[]={0x100,0x104,0x105,0x140,0x141,0x142,0x143,0x144,0x180,0x106,0xC00,0xC01,0xC02,0x300,0x340,0xF14};return c[R(16)];}
  // a branch on the result of the instruction just before it, with side effects on the wrong path
  void latebr(){ u32 d=5+R(14);while(d==8||d==9)d=5+R(14); u32 q=R(6),z=R(4); if(q==0&&(F&F_AMO))w((R(2)?1:0)<<27|rs()<<20|8<<15|(2+R(2))<<12|d<<7|0x2f);else if(q==1)w(RR(1,rs(),rs(),R(4),d,0x33));else if(q==2&&(F&F_AMO)){w(2<<27|8<<15|3<<12|10<<7|0x2f);w(3<<27|rs()<<20|8<<15|3<<12|d<<7|0x2f);}else w(I(R(32)*8,8,z?3:R(7),d,3));
+  for(u32 c=R(3);c;c--){u32 o=5+R(14);while(o==8||o==9)o=5+R(14);u32 y=R(4);static const u32 g[]={0,0x100,1,5,0x105};u32 x=g[R(5)]; // chain of ALU instructions, each on the result before it
+   if(y==0)w(I(R(4096),d,0,o,R(2)?0x13:0x1b));else if(y==1)w((R(2)?0x40000000u:0)|R(32)<<20|d<<15|5<<12|o<<7|(R(2)?0x13:0x1b));else if(y==2)w(RR(x>>3,R(2)?d:rs(),R(3)?d:rs(),x&7,o,0x3b));else{u32 z=R(8);w(RR(z==0||z==5?(R(2)?0x20:0):0,R(2)?d:rs(),R(3)?d:rs(),z,o,0x33));}d=o;}
   static const u32 f[]={0,1,4,5,6,7};u32 e=R(5);u32 at=pc;w(0);u32 n=1+R(4);for(u32 i=0;i<n;i++){u32 y=R(6);if(y<2)w(S(R(32)*8,rs(),8,3));else if(y==2&&(F&F_CSR))w(C(0x340,rs(),1,rd()));else if(y==3&&(F&F_CSR))w(R(2)?0x100073:0xffffffff);else if(y==4&&(F&F_AMO))w(rs()<<20|8<<15|3<<12|rd()<<7|0x2f);else simple();}
   u32 sv=pc;pc=at;w(Bt((s32)sv-(s32)at,e==0?rs():d,e==1?d:e==2?0:e==0?d:rs(),f[R(6)]));pc=sv; }
  void block(){ u32 k=R(44); if(k>=40){ if(k<43||!(F&F_AMO)){latebr();return;}

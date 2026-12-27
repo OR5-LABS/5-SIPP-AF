@@ -3,8 +3,9 @@
 // Pipeline of 5-SIPP-ESR widened to 64 bits: the next fetch address comes from registers (PC, BTB,
 // BHT, RAS); JAL, returns and predicted branches that the BTB missed redirect from ID; everything
 // is checked in EX and a misprediction is applied from a register (3 bubbles). Forwarding selects
-// are decided in ID. A branch that needs the result of the load, atomic or multiplication just before
-// it does not wait: it is compared in MEM, one cycle later than other branches. Multiplier products are registered at the end of EX.
+// are decided in ID. A branch or ALU instruction that needs the result of the load, atomic,
+// multiplication or late ALU instruction just before it does not wait: it executes in MEM, one cycle
+// later than usual, on a second comparator and ALU. Multiplier products are registered at the end of EX.
 // Exceptions are found in EX, except memory faults, which arrive in MEM; both are recorded one
 // cycle later. Memory ports follow docs/V2_ARCHITECTURE.md: an address phase, then a data phase
 // that lasts until valid. The wait never enters an address path, only the request lines.
@@ -67,13 +68,15 @@ module af2_core import af2_pkg::*; #(
   logic [1:0]  ifid_flt, idex_flt, idex_fsel1, idex_fsel2;
   logic [31:0] ifid_ghist, idex_ghist, exmem_ghist, ghist;     // outcomes of the last branches
   bp_info_t    ifid_bp, idex_bp, exmem_bp;
-  logic        ifid_dir, idex_late1, idex_late2;
+  logic        ifid_dir, idex_late1, idex_late2;               // operands that are not known in EX
   logic [4:0]  idex_rs1, idex_rd, exmem_rd, memwb_rd;
   ctl_t        idex;
   logic [63:0] exmem_pc, exmem_result, memwb_pc, memwb_result;
   logic        exmem_valid, exmem_reg_we, exmem_mem, exmem_st, exmem_sc, exmem_mul, exmem_uns, exmem_nocount;
   logic [1:0]  exmem_size;
   // branches and jumps also carry what the predictor update and a late comparison need
+  logic        exmem_lalu, exmem_w;
+  alu_op_e     exmem_alu_op;
   logic        exmem_cti, exmem_br, exmem_jr, exmem_ret, exmem_taken, exmem_late1, exmem_late2, exmem_pt, exmem_ptok;
   logic [63:0] exmem_tgt, exmem_seq;
   logic        memwb_valid, memwb_reg_we;
@@ -207,13 +210,15 @@ module af2_core import af2_pkg::*; #(
   wire [63:0] rf_rd1 = (rf_we && memwb_rd == rs1) ? memwb_result : rf[rs1];
   wire [63:0] rf_rd2 = (rf_we && memwb_rd == rs2) ? memwb_result : rf[rs2];
 
-  // loads, atomics and multiplications deliver their result at the end of MEM
-  wire ex_late = idex.load | idex.lr | idex.sc | idex.amo | idex.mul;
+  // loads, atomics, multiplications and late ALU instructions deliver their result at the end of MEM
+  wire idex_late = idex_late1 | idex_late2;
+  wire ex_late = idex.load | idex.lr | idex.sc | idex.amo | idex.mul | (idex_late && !idex.branch);
   wire dep   = idex_valid && ex_late && (idex_rd != 5'd0);
   wire late1 = dep && (idex_rd == rs1) && uses_rs1, late2 = dep && (idex_rd == rs2) && uses_rs2;
   // with an interrupt pending the branch waits, so that a polling loop can be interrupted at it
   logic irq_pend_q;
-  assign load_use = ifid_valid && (late1 || late2) && !(d.branch && !irq_pend_q);
+  wire  d_alu = d.reg_we && d.wb_sel == WB_ALU && !(d.load | d.lr | d.sc | d.amo | d.mul);
+  assign load_use = ifid_valid && (late1 || late2) && !(d.branch && !irq_pend_q) && !d_alu;
 
   wire [63:0] id_br_target = ifid_pc + id_imm;
   wire [63:0] id_seq_next  = ifid_pc + (ifid_comp ? 64'd2 : 64'd4);
@@ -276,7 +281,7 @@ module af2_core import af2_pkg::*; #(
       idex_rdata2 <= rf_rd2; idex_fsel2 <= fwd_sel(rs2);
       idex_br_target <= id_br_target; idex_seq_next <= id_seq_next;
       idex_pred_taken <= ifid_pred_taken | id_redir; idex_pred_target <= id_redir ? id_redir_tgt : ifid_pred_target;
-      idex_ghist <= ifid_ghist; idex_bp <= ifid_bp; idex_late1 <= d.branch && late1; idex_late2 <= d.branch && late2;
+      idex_ghist <= ifid_ghist; idex_bp <= ifid_bp; idex_late1 <= (d.branch || d_alu) && late1; idex_late2 <= (d.branch || d_alu) && late2;
     end
   end
 
@@ -344,7 +349,7 @@ module af2_core import af2_pkg::*; #(
   // the interrupt state; mepc is that instruction's successor -------------------
   wire        irq_req;
   wire [3:0]  irq_cause;
-  wire        ex_late_br = idex_late1 | idex_late2;      // direction not known in EX
+  wire        ex_late_br = idex.branch && idex_late;     // direction not known in EX
   always_ff @(posedge clk) irq_pend_q <= !rst && irq_req;
   wire        take_irq = ex_go && irq_req && !ex_trap && !is_mem && !ex_late_br && !idex.csr && !idex.mret && !idex.sret && !idex.fencei && !idex.sfence;
 
@@ -423,10 +428,11 @@ module af2_core import af2_pkg::*; #(
     else if (!mem_stall) begin
       exmem_valid <= ex_go && !ex_trap;
       exmem_pc <= idex_pc; exmem_instr <= idex_instr; exmem_rd <= idex_rd; exmem_reg_we <= idex.reg_we;
-      exmem_result <= is_mem ? ls_addr : ex_late_br ? (idex_late1 ? fwd2 : fwd1) : ex_result;
+      exmem_result <= is_mem ? ls_addr : idex_late ? (!idex_late1 ? fwd1 : (idex.use_imm && !idex.branch) ? idex_imm : fwd2) : ex_result;
       exmem_mem <= is_mem; exmem_st <= idex.store | idex.sc | idex.amo; exmem_sc <= idex.sc; exmem_mul <= idex.mul;
       exmem_size <= idex.size; exmem_uns <= idex.uns;
       exmem_cti <= is_cti; exmem_br <= idex.branch; exmem_jr <= idex.jalr; exmem_ret <= is_ret; exmem_taken <= br_taken;
+      exmem_lalu <= idex_late && !idex.branch; exmem_w <= idex.w; exmem_alu_op <= idex.alu_op;
       exmem_late1 <= idex_late1; exmem_late2 <= idex_late2; exmem_pt <= idex_pred_taken; exmem_ptok <= br_ptok;
       exmem_tgt <= idex.jalr ? jr_next : idex_br_target; exmem_seq <= idex_seq_next; exmem_bp <= idex_bp; exmem_ghist <= idex_ghist;
       exmem_nocount <= is_inst && csr_wr;       // a write of minstret replaces its own increment
@@ -444,9 +450,11 @@ module af2_core import af2_pkg::*; #(
   assign mem_cause  = m_pf ? (exmem_st ? 4'd15 : 4'd13) : (exmem_st ? 4'd7 : 4'd5);
   assign dm_kill    = m_nc || kill_q;
 
-  // ---- branches that waited for a result: it is in MEM/WB now, the other operand in EX/MEM ----
-  wire        m_late = exmem_late1 | exmem_late2;
+  // ---- late instructions: the missing operand is in MEM/WB now, the other one in EX/MEM ----
+  wire        m_late = exmem_br && (exmem_late1 | exmem_late2);
   wire [63:0] mx = exmem_late1 ? memwb_result : exmem_result, my = exmem_late2 ? memwb_result : exmem_result;
+  wire [63:0] lalu_y;
+  af2_alu u_late_alu (.op(exmem_alu_op), .w(exmem_w), .a(mx), .b(my), .y(lalu_y));
   wire        meq = (mx == my), mltu = (mx < my);
   wire        mlt = (!exmem_instr[13] && (mx[63] ^ my[63])) ? mx[63] : mltu;
   wire        m_taken = m_late ? exmem_instr[12] ^ (exmem_instr[14] ? mlt : meq) : exmem_taken;
@@ -466,7 +474,7 @@ module af2_core import af2_pkg::*; #(
     memwb_valid  <= !rst && m_done;
     retire_q     <= !rst && m_done && !exmem_nocount;
     memwb_pc     <= exmem_pc; memwb_instr <= exmem_instr; memwb_rd <= exmem_rd; memwb_reg_we <= exmem_reg_we;
-    memwb_result <= exmem_sc ? {63'd0, dm_sc_fail} : exmem_mem ? ld_data : exmem_mul ? mul_y : exmem_result;
+    memwb_result <= exmem_sc ? {63'd0, dm_sc_fail} : exmem_mem ? ld_data : exmem_mul ? mul_y : exmem_lalu ? lalu_y : exmem_result;
   end
 
   // ==========================================================================
