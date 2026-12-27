@@ -1,6 +1,6 @@
 // ooc_top.sv - registers around af2_mem_top for out-of-context timing. The data address comes from
-// a 64-bit adder behind registers and dm_req is gated by dm_valid, as in a core; every output ends
-// in a register. The PMP registers and satp are plain registers here and belong to the core's area.
+// a 64-bit adder behind registers and dm_req is gated by dm_valid, as in a core; the fetch address
+// comes from registers and if_valid only enables it (contract). Every output ends in a register. The PMP registers and satp are plain registers here and belong to the core's area.
 module ooc_top (input logic clk, rst, input logic [63:0] din, input logic [5:0] sel, input logic we, output logic [63:0] dout);
   logic [63:0] a, b, satp, wd;  logic [38:0] iva, pc4; logic [31:0] ctl; logic [7:0][7:0] pc; logic [7:0][53:0] pa;
   logic d_req, i_req, d_v, i_v, scf, cmd, busy, ibusy; logic [1:0] d_f, i_f; logic [63:0] d_r; logic [31:0] i_r;
@@ -10,7 +10,8 @@ module ooc_top (input logic clk, rst, input logic [63:0] din, input logic [5:0] 
     if (we) case (sel)
       0: a <= din; 1: b <= din; 2: satp <= din; 3: wd <= din; 4: iva <= din[38:0]; 5: ctl <= din[31:0]; 6: rd <= din; 7: axi <= din[15:0];
       8,9,10,11,12,13,14,15: begin pa[sel[2:0]] <= din[53:0]; pc[sel[2:0]] <= din[61:54]; end default: ; endcase
-    else if (i_v) iva <= i_r[1:0] == 2'b11 ? iva + 39'd4 : iva + 39'd2;
+    else if (i_v) iva <= pc4;
+    pc4 <= iva + 39'd8;                                           // next address from registers, if_valid only enables
     d_req <= we; i_req <= din[0]; busy <= !d_v; ibusy <= !i_v;
   end
   wire [63:0] va = a + b;

@@ -95,7 +95,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   // ---- translation --------------------------------------------------------------------------
   logic tok, thit, tpf, taf, tdrop, look;
   logic [PPN_W-1:0] ppn;
-  af2_mem_tlb #(.N(TLB_N)) u_tlb (.clk, .rst, .flush(tlb_flush), .asid, .vpn(q_va[38:12]), .bare(!q_trans),
+  af2_mem_tlb #(.N(TLB_N)) u_tlb (.clk, .rst, .flush(tlb_flush), .asid, .vpn(q_va[38:12]), .bare_n(dm_req ? !trans : !q_trans),
     .priv(q_priv), .sum(q_sum), .mxr(q_mxr), .is_x(1'b0), .is_ld(q_ld), .is_w(q_st), .need_r(q_ld || q_op == OP_AMO),
     .phys(pt), .phys_ppn(pt_a[PA_W-1:12]), .ok(tok), .hit(thit), .pf(tpf), .af(taf), .ppn, .drop(tdrop),
     .fill(w_fill), .fe(w_fe));
@@ -236,6 +236,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     s0_v <= 1'b0; s1_v <= s0_v; s1 <= s0; ret_v <= 1'b0; pt_ack <= 1'b0; pl_we <= 1'b0; look <= 1'b0;
     if (dm_kill) begin q_v <= 1'b0; q_walk <= 1'b0; m_own <= 1'b0; end
     if (clean_req) clean_p <= 1'b1;
+    if (!pt) pt_a <= pt_pa[PA_W-1:3];
     if (look || st == X_LD) for (int b = 0; b < 8; b++)
       if (st != X_LD || 3'(b) < m_pa[2:0]) old[8*b +: 8] <= rdat[8*b +: 8];
     if (look) begin
@@ -261,7 +262,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
       INIT: begin m_idx <= m_idx + 1'b1; if (&m_idx) st <= RUN; end
       RUN: if (look) begin
         if (done) begin
-          if (pt) begin pt_ack <= 1'b1; pt_err <= 1'b0; pt <= 1'b0; if ((q_v && !q_walk && !dm_kill) || dm_req) st <= REPLAY; end
+          if (pt) begin pt_ack <= 1'b1; pt_err <= 1'b0; pt <= 1'b0; if (q_v && !q_walk && !dm_kill) st <= REPLAY; end
           else begin q_v <= 1'b0; look <= dm_req; end
           s0_v <= fast && !dm_kill && q_op == OP_STORE;
           if (fast && !dm_kill && q_op == OP_LR) begin rs_v <= 1'b1; rs_a <= {ppn, q_va[11:6]}; end
@@ -273,10 +274,11 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
         end else if (!any) begin
           m_own <= !pt; st <= MISS;
         end else st <= q_at ? AMO : q_st ? X_S1 : X_RD;
-      end else if (dm_req) look <= 1'b1;
-      else if (pt_req && !pt_ack && (q_walk || !q_v)) begin pt <= 1'b1; pt_a <= pt_pa[PA_W-1:3]; st <= REPLAY; end
+      // these do not look at dm_req (it depends on the hit); a request in the same cycle waits in q
+      end else if (pt_req && !pt_ack && (q_walk || !q_v)) begin pt <= 1'b1; st <= REPLAY; end
       else if (q_v && !q_walk) st <= REPLAY;
       else if (clean_p && !q_v && !s0_v) begin clean_p <= 1'b0; sweep <= 1'b1; m_idx <= '0; cnt <= '0; st <= SW_A; end
+      else look <= dm_req;
       REPLAY: begin st <= RUN; look <= pt || (q_v && !dm_kill && !dm_req); end
       MISS: begin                                                 // the previous victim must be in memory
         cnt <= '0; beats <= '0; m_err <= 1'b0; rcnt <= m_pa[5:3];

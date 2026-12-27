@@ -32,7 +32,7 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
   input  logic [63:0]       r_d,
   output logic              r_rdy
 );
-  typedef enum logic [2:0] { INIT, RUN, REPLAY, MISS, REFILL, U_RD } st_e;
+  typedef enum logic [2:0] { INIT, RUN, REPLAY, MISS, REFILL, DRAIN, U_RD } st_e;
   st_e st;
   logic        q_v, q_walk, q_sign, q_trans, look;
   logic [38:2] q_va;
@@ -44,7 +44,7 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
 
   logic tok, thit, tpf, taf;
   logic [PPN_W-1:0] ppn;
-  af2_mem_tlb #(.N(TLB_N)) u_tlb (.clk, .rst, .flush(tlb_flush), .asid, .vpn(q_va[38:12]), .bare(!q_trans),
+  af2_mem_tlb #(.N(TLB_N)) u_tlb (.clk, .rst, .flush(tlb_flush), .asid, .vpn(q_va[38:12]), .bare_n(if_req ? !(trans_on && (priv != M_M)) : !q_trans),
     .priv(q_priv), .sum(1'b0), .mxr(1'b0), .is_x(1'b1), .is_ld(1'b0), .is_w(1'b0), .need_r(1'b0),
     .phys(1'b0), .phys_ppn('0), .ok(tok), .hit(thit), .pf(tpf), .af(taf), .ppn, .drop(look && tpf),
     .fill(w_fill), .fe(w_fe));
@@ -81,17 +81,13 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
     touch = {(|w[3:2]) ? w[2] : p[2], (|w[1:0]) ? w[0] : p[1], |w[1:0]};
   endfunction
 
-  // the last beat of a refill reaches the RAM one cycle after REFILL: the replay read in that cycle
-  // sees old data for this one doubleword, so it is forwarded
-  logic        fw_v; logic [3:0] fw_way; logic [8:0] fw_a; logic [63:0] fw_d;
   wire         main = ppn[PPN_W-1];
   wire         any  = |hit;
   wire         lhit = look && tok && !q_badva && main && any;
-  wire         fw   = fw_v && (fw_a == ra_q) && (|(fw_way & hit));
   logic [63:0] rdat;
   always_comb begin
-    rdat = fw ? fw_d : '0;
-    for (int w = 0; w < 4; w++) rdat |= rd[w] & {64{hit[w] && !fw}};
+    rdat = '0;
+    for (int w = 0; w < 4; w++) rdat |= rd[w] & {64{hit[w]}};
   end
   wire  [31:0] rw = q_va[2] ? rdat[63:32] : rdat[31:0];
   logic        ret_v; logic [1:0] ret_f; logic [31:0] hold;
@@ -106,7 +102,6 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
   always_ff @(posedge clk) begin
     look <= 1'b0; pl_we <= 1'b0;
     wv <= (st == REFILL) && r_v; wway <= sel_q; wa <= {m_idx, rcnt}; wd <= r_d;
-    fw_v <= wv; fw_way <= wway; fw_a <= wa; fw_d <= wd;
     if (inv_req) inv_p <= 1'b1;
     if (lhit) begin hold <= rw; ret_v <= 1'b1; ret_f <= F_NONE; q_v <= 1'b0; end
     if (look) begin
@@ -136,9 +131,10 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
         end
         if (rl) begin
           pl_we <= 1'b1; pl_wa <= m_idx; pl_wd <= touch(m_plru, sel_q);
-          st <= (q_v && !drop) ? REPLAY : RUN; m_own <= 1'b0;
+          st <= DRAIN; m_own <= 1'b0;
         end
       end
+      DRAIN: st <= (q_v && !drop) ? REPLAY : RUN;                    // the last beat goes into the RAM now
       default: if (r_v) begin                                       // U_RD
         st <= RUN; m_own <= 1'b0;
         if (own) begin ret_v <= 1'b1; ret_f <= r_err ? F_ACCESS : F_NONE; hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; end
@@ -152,7 +148,7 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
     if (drop) begin q_v <= if_req; q_walk <= 1'b0; ret_v <= 1'b0; m_own <= 1'b0; end
     if (rst) begin
       st <= INIT; m_idx <= '0; q_v <= 1'b0; q_walk <= 1'b0; ret_v <= 1'b0; look <= 1'b0; ar_v <= 1'b0; m_own <= 1'b0;
-      wv <= 1'b0; fw_v <= 1'b0; inv_p <= 1'b0; inv_run <= 1'b0;
+      wv <= 1'b0; inv_p <= 1'b0; inv_run <= 1'b0;
     end
   end
 endmodule

@@ -40,5 +40,17 @@ int main(int c,char **v){ std::vector<int> ls; for(int i=1;i<c;i++) ls.push_back
     int u1=dacc(0x10000000ULL,0,0,2); idle(20); u1=dacc(0x10000000ULL,0,0,2); int u2=dacc(0x10000000ULL,1,0,2); printf("  uncached: load %d, store %d\n",u1,u2); idle(100);
     t->satp=(8ULL<<60)|0x80010; t->if_priv=1; t->dm_priv=1;
     m=dacc(B+0x20000,0); idle(60); h=dacc(B+0x21040,0); idle(20); int f=fetch(B+0x20000); printf("  Sv39 TLB miss, data in the cache: page tables not cached %d, cached %d (load), %d (fetch)\n",m,h,f); idle(100);
-    u64 s0=now; int n=0; t->dm_op=0; t->dm_size=3; for(int i=0;i<64;i++){ t->dm_req=1; t->dm_va=B+0x21040+8*(i&7); tick(); n+=t->dm_valid; } t->dm_req=0; printf("  64 loads back to back: %lu cycles, %d answers\n",now-s0,n); delete t; }
+    // Directed: a table of 4 KB pages is replaced by a 2 MB page and there is no SFENCE.VMA yet. Until then the old or
+    // the new translation may be used, but never a mixture of both.
+    { auto store=[&](u64 va,u64 d){ t->dm_req=1; t->dm_va=va; t->dm_op=1; t->dm_size=3; t->dm_be=0xff; t->dm_wdata=d; tick(); t->dm_req=0; while(!t->dm_valid) tick(); tick(); };
+      auto load=[&](u64 va){ t->dm_req=1; t->dm_va=va; t->dm_op=0; t->dm_size=3; tick(); t->dm_req=0; while(!t->dm_valid) tick(); if(t->dm_fault){ puts("FAIL fault"); exit(1); } u64 d=t->dm_rdata; tick(); return d; };
+      const u64 V=0xC0000000ULL, T1=B+0x14000, T2=B+0x15000; t->dm_priv=3;
+      store(B+0x10000+3*8,((T1>>12)<<10)|1); store(T1,((T2>>12)<<10)|1); store(T2,((0x80043ULL)<<10)|0xCF); store(T2+8,((0x80044ULL)<<10)|0xCF);
+      store(B+0x43000,0x111); store(B+0x44000,0x222); store(B,0x333); store(B+0x1000,0x444);
+      t->cm_req=1; t->cm_sfence=1; t->cm_fencei=0; tick(); t->cm_req=0; while(!t->cm_done) tick(); tick(); t->dm_priv=1;
+      if(load(V)!=0x111){ puts("FAIL old mapping"); exit(1); }
+      t->dm_priv=3; store(T1,(0x80000ULL<<10)|0xCF); t->dm_priv=1;                                      // now a 2 MB page
+      u64 y=load(V+0x1000), x=load(V); if((y!=0x222&&y!=0x444)||(x!=0x111&&x!=0x333)){ printf("FAIL mixed translation: %lx %lx\n",x,y); exit(1); }
+      printf("  superpage replaces a table without SFENCE.VMA: ok (%lx %lx)\n",x,y); }
+    dacc(B+0x21040,0); u64 s0=now; int n=0; t->dm_op=0; t->dm_size=3; for(int i=0;i<64;i++){ t->dm_req=1; t->dm_va=B+0x21040+8*(i&7); tick(); n+=t->dm_valid; } t->dm_req=0; printf("  64 loads back to back: %lu cycles, %d answers\n",now-s0,n); delete t; }
 }

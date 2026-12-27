@@ -6,8 +6,8 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
   input  logic              clk, rst,
   input  logic              flush,                       // SFENCE.VMA, PMP change: drop everything
   input  logic [ASID_W-1:0] asid,
+  input  logic              bare_n,                      // value of bare in the next cycle
   input  logic [26:0]       vpn,
-  input  logic              bare,                        // no translation
   input  logic [1:0]        priv,
   input  logic              sum, mxr,
   input  logic              is_x, is_ld, is_w, need_r,   // is_ld: load or LR; need_r: AMO too
@@ -22,11 +22,11 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
 );
   localparam int LW = $clog2(N);
   tlb_entry_t   e [N];
-  logic [N-1:0] v, asid_ok, m, okv, pfv, afv, ovl;
+  logic [N-1:0] v, cand, m, okv, pfv, afv, ovl;
   logic [LW-1:0] rr, slot;
 
   always_comb for (int i = 0; i < N; i++) begin
-    m[i]   = v[i] && !phys && (e[i].bare == bare) && (bare || asid_ok[i]) &&
+    m[i]   = cand[i] && !phys &&
              (e[i].vpn[26:18] == vpn[26:18]) &&
              (e[i].lvl == 2'd2 || e[i].vpn[17:9] == vpn[17:9]) &&
              (e[i].lvl != 2'd0 || e[i].vpn[8:0] == vpn[8:0]);
@@ -62,16 +62,17 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
                (e[i].lvl != 2'd0 || fe.lvl != 2'd0 || e[i].vpn[8:0] == fe.vpn[8:0]);
   end
   always_ff @(posedge clk) begin
-    for (int i = 0; i < N; i++) asid_ok[i] <= e[i].g || (e[i].asid == asid);
+    // entries that can match in the next cycle: valid, same mode, same ASID
+    for (int i = 0; i < N; i++) cand[i] <= v[i] && (e[i].bare == bare_n) && (bare_n || e[i].g || (e[i].asid == asid));
     if (drop) v <= v & ~m;
     if (fill) begin
-      v             <= v & ~ovl;
-      v[slot]       <= 1'b1;
-      e[slot]       <= fe;
-      asid_ok[slot] <= fe.g || (fe.asid == asid);
-      rr            <= rr + 1'b1;
+      v       <= v & ~ovl;
+      v[slot] <= 1'b1;
+      e[slot] <= fe;
+      rr      <= rr + 1'b1;
     end
     if (rst || flush) v <= '0;
+    if (rst || flush || fill || drop) cand <= '0;            // the walk or the replay takes longer than this
     if (rst) rr <= '0;
   end
 endmodule

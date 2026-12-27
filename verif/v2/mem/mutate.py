@@ -12,7 +12,7 @@ M = [  # name, file, text (must occur once), replacement
  ('killed store is written', D, "s0_v <= fast && !dm_kill && q_op == OP_STORE", "s0_v <= fast && q_op == OP_STORE"),
  ('killed atomic is written', D, "        if (!dm_kill) begin\n          s0_v <= (q_op == OP_AMO)", "        if (1'b1) begin\n          s0_v <= (q_op == OP_AMO)"),
  ('killed crossing store is written', D, "s0_v <= !dm_kill; m_be", "s0_v <= 1'b1; m_be"),
- ('kill does not cancel the reply of a miss', D, "if (dm_kill) ret_v <= 1'b0;", ""),
+ ('kill does not cancel the reply of a miss', D, "if (dm_kill) ret_v <= 1'b0;", ""),   # second place in X: either check alone is enough
  ('stores do not set the dirty bit', D, "dirty_we  = (s0_v && s0_st) || ", "dirty_we  = "),
  ('dirty bit kept after FENCE.I only', D, "|| (st == SW_E);\n", ";\n"),
  ('victim not written back', D, "(|(dirty & sel_q)) ? COPY : REFILL", "REFILL"),
@@ -24,17 +24,18 @@ M = [  # name, file, text (must occur once), replacement
  ('uncached atomics allowed', D, "(!main && (q_at || q_mis))", "(!main && q_mis)"),
  ('minu and maxu compare signed', D, "(q_amo[3] ? a_y[63] : a_x[63])", "a_x[63]"),
  ('FENCE.I cleans only 63 sets', D, "st <= SW_A; if (&m_idx) cnt", "st <= SW_A; if (m_idx == 6'd62) cnt"),
- ('AMO does not need read permission of the PMP', D, ".need_r(q_ld || q_op == OP_AMO)", ".need_r(q_ld)"),
+ # not injected: need_r without AMO. It only matters for a PMP entry with W=1, R=0, which is reserved.
+ ('atomics do not need write permission', D, ".is_w(q_st)", ".is_w(q_op == OP_STORE)"),
  ('sign bit not checked', D, "q_trans ? (q_sign != q_va[38]) : q_sign", "1'b0"),
- ('TLB ignores the ASID', T, "(bare || asid_ok[i])", "1'b1"),
- ('TLB entry valid for bare and translated', T, "(e[i].bare == bare) && ", ""),
- ('S-mode executes user pages when SUM is set', T, "(is_x || !sum)", "!sum"),
+ ('TLB ignores the ASID', T, "(bare_n || e[i].g || (e[i].asid == asid))", "1'b1"),
+ ('TLB entry valid for bare and translated', T, "(e[i].bare == bare_n) && ", ""),
+ ('S-mode may execute user pages', T, "(is_x || !sum)", "!(is_x || sum)"),
  ('MXR ignored', T, "(mxr && e[i].x)", "1'b0"),
  ('A bit ignored', T, "(!e[i].a || (is_w", "((is_w"),
  ('D bit ignored', T, "(is_w && !e[i].d)", "1'b0"),
  ('2 MB page part of a 1 GB page lost', T, "vpn[17:9] & {9{m2}}", "9'd0"),
- ('SFENCE.VMA and PMP writes do not flush', T, "if (rst || flush) v <= '0;", "if (rst) v <= '0;"),
- ('overlapping entries stay', T, "v             <= v & ~ovl;", ""),
+ ('SFENCE.VMA and PMP writes do not flush', T, "if (rst || flush) v <= '0;\n    if (rst || flush || fill", "if (rst) v <= '0;\n    if (rst || fill"),
+ ('overlapping entries stay', T, "v       <= v & ~ovl;", ""),
  ('walk not stale after a flush', W, "if (flush) stale <= 1'b1;", ""),
  ('page-table read without PMP check', W, "if (!p_s[0]) begin", "if (1'b0) begin"),
  ('misaligned superpage accepted', W, "(leaf && misal)", "1'b0"),
@@ -47,12 +48,14 @@ M = [  # name, file, text (must occur once), replacement
  ('PMP TOR lower bound ignored', P, "sat(prv);", "'0;"),
  ('PMP last entry skipped', P, "act  <= on[ix] && ", "act  <= on[ix] && !(&ix) && "),
  ('I-cache not emptied by FENCE.I', TOP, "assign inv_req   = clean_done;\n", "assign inv_req   = clean_done;\n  // inv\n"),
- ('I-cache refill replay without forwarding', I, "wire         fw   = fw_v &&", "wire         fw   = 1'b0 &&"),
+ ('I-cache read during the last refill write', I, "st <= DRAIN; m_own", "st <= (q_v && !drop) ? REPLAY : RUN; m_own"),
  ('fetch result not dropped by a redirect', I, "wire   own      = m_own && !drop;", "wire   own      = m_own;"),
  ('early instruction word from the wrong half', I, "hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; m_own", "hold <= r_d[31:0]; q_v <= 1'b0; m_own"),
 ]
-# replacement that needs two places: INIT does not clear the tags unless in reset
-X = {'I-cache not emptied by FENCE.I': (I, "(st == INIT)),\n", "((st == INIT) && !inv_run)),\n")}
+# faults that need a second place
+X = {'kill does not cancel the reply of a miss': (D, "wire         own  = m_own && !dm_kill;", "wire         own  = m_own;"),
+     'I-cache not emptied by FENCE.I': (I, "(st == INIT)),\n", "((st == INIT) && !inv_run)),\n")}
+LAT = ['overlapping entries stay']
 here = os.path.dirname(os.path.abspath(__file__)); missed = 0; n = 0
 for k, (name, f, a, b) in enumerate(M):
     if not lo <= k <= hi: continue
@@ -61,7 +64,10 @@ for k, (name, f, a, b) in enumerate(M):
         s = open(r + '/' + ff).read(); assert s.count(aa) == 1, (name, s.count(aa)); open(r + '/' + ff, 'w').write(s.replace(aa, bb))
     subprocess.run(['bash', here + '/build.sh', r, d + '/b'], check=True)
     res = 'NOT FOUND'
-    for sd in range(1, seeds + 1):
+    if name in LAT:                      # needs the directed check of tb_lat
+        o = subprocess.run(['bash', here + '/lat.sh', r, d + '/l', '10'], capture_output=True, text=True).stdout
+        if 'FAIL' in o: res = 'found by tb_lat: ' + [l for l in o.splitlines() if 'FAIL' in l][0]
+    for sd in range(1, 0 if name in LAT else seeds + 1):
         o = subprocess.run([d + '/b/tb_mem', str(sd), cyc], capture_output=True, text=True).stdout
         if 'PASS' not in o: res = 'found by seed %d: %s' % (sd, (o.splitlines() or ['crash'])[0][:90]); break
     n += 1; missed += res == 'NOT FOUND'; print('%2d %-50s %s' % (k, name, res), flush=True)
