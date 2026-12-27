@@ -1,6 +1,8 @@
-// ddr_top.sv - stand-alone DDR3 test for the Arty A7-100T: arty_ddr3_axi (clocks and MIG), memory test, UART.
-// LEDs: 0 calibration done, 1 test running, 2 last run passed, 3 a failure was seen.
-module ddr_top #(parameter int AW = 28, parameter int CAL_WAIT = 83_000_000, parameter int PAUSE = 166_000_000, parameter int DIV = 723) (
+// ddr_top.sv - stand-alone DDR3 test for the Arty A7-100T: arty_ddr3_soc (clocks, crossing, MIG), memory test, UART.
+// The test runs on core_clk
+// (parameter CORE_DIV, default 50 MHz) through the clock crossing. LEDs: 0 calibration done, 1 test running, 2 last run passed, 3 a failure was seen.
+module ddr_top #(parameter int AW = 28, parameter real CORE_DIV = 20.0,
+  parameter int PAUSE = 100_000_000, parameter int DIV = 434) (
   input  wire        CLK100, ck_rst,
   output wire [3:0]  led,
   output wire        uart_rxd_out,
@@ -15,11 +17,11 @@ module ddr_top #(parameter int AW = 28, parameter int CAL_WAIT = 83_000_000, par
   ddr_memtest #(.AW(AW)) u_test (.clk, .rst, .start, .tdone, .test, .errs, .wcyc, .rcyc, .lmin, .lmax, .bad, .bad_a, .bad_e, .bad_g, .next,
     .awvalid(awv), .awready(awr), .awaddr(awa), .wvalid(wv), .wready(wr), .wdata(wd), .wstrb(ws), .wlast(wl), .bvalid(bv), .bresp(br),
     .arvalid(arv), .arready(arr), .araddr(ara), .rvalid(rv), .rresp(rr), .rdata(rd));
-  ddr_report #(.DIV(DIV), .AW(AW), .CAL_WAIT(CAL_WAIT), .PAUSE(PAUSE)) u_rep (.clk, .rst, .calib(cal), .start, .next, .tdone, .test, .errs, .wcyc, .rcyc,
+  ddr_report #(.DIV(DIV), .AW(AW), .PAUSE(PAUSE)) u_rep (.clk, .rst, .calib(1'b1), .start, .next, .tdone, .test, .errs, .wcyc, .rcyc,
     .lmin, .lmax, .bad, .bad_a, .bad_e, .bad_g, .txd(uart_rxd_out), .pass, .fail, .busy);
   assign led = {fail, pass, busy, cal};
 
-  arty_ddr3_axi u_mem (.CLK100, .ck_rst, .clk, .rst, .calib(cal),
+  arty_ddr3_soc #(.CORE_DIV(CORE_DIV)) u_mem (.CLK100, .ck_rst, .core_clk(clk), .core_rst(rst), .calib(cal),
     .s_awvalid(awv), .s_awready(awr), .s_awaddr(28'(awa)), .s_awid(1'b0), .s_awlen(8'd7), .s_awsize(3'd3), .s_awburst(2'b01),
     .s_wvalid(wv), .s_wready(wr), .s_wdata(wd), .s_wstrb(ws), .s_wlast(wl), .s_bvalid(bv), .s_bready(1'b1), .s_bresp(br), .s_bid(),
     .s_arvalid(arv), .s_arready(arr), .s_araddr(28'(ara)), .s_arid(1'b0), .s_arlen(8'd7), .s_arsize(3'd3), .s_arburst(2'b10),

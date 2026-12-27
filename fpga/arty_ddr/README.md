@@ -9,14 +9,16 @@ data, WRAP reads, INCR writes, one access at a time).
   in hardware. LiteDRAM (BSD licence) needs its Python generator and a small CPU or host for the calibration.
 - **Licence:** the MIG may be used at no charge under the AMD/Xilinx end user licence, for AMD devices only. Its
   generated sources are not in this repository. It has to be replaced for an ASIC or another FPGA vendor.
+- **Use in a design:** `rtl/arty_ddr3_soc.sv` with `rtl/arty_ddr3_soc.xdc`: AXI4 slave on its own clock (1000 MHz / CORE_DIV,
+  default 50 MHz), reset released after the calibration. The user decodes the address: 28 bits are the offset.
 - **Pins and memory timing:** taken unchanged from the Digilent board files (`arty-a7-100/E.0/1.0/mig.prj`, MIT
   licence, `mig/LICENSE.digilent`). Changed: module name and AXI data width (128 to 64 bits).
 
 ## Tests
 0 address in the data; 1 complement; 2 pseudo-random data, scattered line order, every wrap start; 3 byte strobes.
 Each test writes the whole memory and then reads all of it. The run repeats every 2 seconds.
-LEDs: 0 calibrated, 1 running, 2 last run passed, 3 failure seen. UART: 115200 8N1. Numbers are hexadecimal, times
-are cycles of the 83.33 MHz clock, LATENCY is from the read request to the first data (minimum and maximum).
+LEDs: 0 calibrated (dark and no text: the calibration failed), 1 running, 2 last run passed, 3 failure seen. UART: 115200 8N1. Numbers are hexadecimal, times
+are cycles of the clock of the test (12c62f3: 83.33 MHz; later versions: core_clk, default 50 MHz), LATENCY is from the read request to the first data (minimum and maximum).
 
 ## Build
 `vivado -mode batch -source scripts/build.tcl -tclargs <this directory> <work directory>`

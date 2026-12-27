@@ -3,9 +3,10 @@
 // board clock. The AXI side and the user logic run on clk (83.33 MHz); rst is synchronous to clk.
 // The address is the offset in the memory: the user decodes 0x8000_0000 to 0x8FFF_FFFF.
 // Beats narrower than 64 bits are not supported in bursts; use the write strobes.
-module arty_ddr3_axi (
+module arty_ddr3_axi #(parameter real CORE_DIV = 20.0) (  // core_clk = 1000 MHz / CORE_DIV, steps of 0.125
   input  wire        CLK100, ck_rst,                     // ck_rst: board reset, active low
   output wire        clk,
+  output wire        core_clk,                           // free clock for the user, asynchronous to clk
   output logic       rst,
   output logic       calib,                              // memory is ready
   input  wire        s_awvalid, output wire s_awready, input wire [27:0] s_awaddr, input wire [0:0] s_awid,
@@ -19,13 +20,13 @@ module arty_ddr3_axi (
   output wire [13:0] ddr3_addr, output wire [2:0] ddr3_ba, output wire ddr3_ras_n, ddr3_cas_n, ddr3_we_n, ddr3_reset_n,
   output wire [0:0]  ddr3_ck_p, ddr3_ck_n, ddr3_cke, ddr3_cs_n, output wire [1:0] ddr3_dm, output wire [0:0] ddr3_odt
 );
-  wire fb, c167, c200, clk167, clk200, locked, ui_rst, cal_i;
+  wire fb, c167, c200, ccore, clk167, clk200, locked, ui_rst, cal_i;
   wire [3:0] bid, rid;
   assign s_bid = bid[0]; assign s_rid = rid[0];
-  MMCME2_BASE #(.CLKIN1_PERIOD(10.0), .CLKFBOUT_MULT_F(10.0), .DIVCLK_DIVIDE(1), .CLKOUT0_DIVIDE_F(6.0), .CLKOUT1_DIVIDE(5)) u_mmcm (
-    .CLKIN1(CLK100), .CLKFBIN(fb), .CLKFBOUT(fb), .CLKFBOUTB(), .CLKOUT0(c167), .CLKOUT0B(), .CLKOUT1(c200), .CLKOUT1B(),
-    .CLKOUT2(), .CLKOUT2B(), .CLKOUT3(), .CLKOUT3B(), .CLKOUT4(), .CLKOUT5(), .CLKOUT6(), .LOCKED(locked), .PWRDWN(1'b0), .RST(!ck_rst));
-  BUFG b0 (.I(c167), .O(clk167)); BUFG b1 (.I(c200), .O(clk200));
+  MMCME2_BASE #(.CLKIN1_PERIOD(10.0), .CLKFBOUT_MULT_F(10.0), .DIVCLK_DIVIDE(1), .CLKOUT0_DIVIDE_F(CORE_DIV), .CLKOUT1_DIVIDE(5), .CLKOUT2_DIVIDE(6)) u_mmcm (
+    .CLKIN1(CLK100), .CLKFBIN(fb), .CLKFBOUT(fb), .CLKFBOUTB(), .CLKOUT0(ccore), .CLKOUT0B(), .CLKOUT1(c200), .CLKOUT1B(),
+    .CLKOUT2(c167), .CLKOUT2B(), .CLKOUT3(), .CLKOUT3B(), .CLKOUT4(), .CLKOUT5(), .CLKOUT6(), .LOCKED(locked), .PWRDWN(1'b0), .RST(!ck_rst));
+  BUFG b0 (.I(c167), .O(clk167)); BUFG b1 (.I(c200), .O(clk200)); BUFG b2 (.I(ccore), .O(core_clk));
   initial begin rst = 1'b1; calib = 1'b0; end
   always @(posedge clk) begin rst <= ui_rst; calib <= cal_i && !ui_rst; end
 

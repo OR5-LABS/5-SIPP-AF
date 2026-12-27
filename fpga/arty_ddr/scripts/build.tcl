@@ -13,6 +13,8 @@ puts "RESULT ip dir [file dirname [get_files arty_ddr3.xci]]"
 if {$mode eq "ip"} { open_example_project -force -in_process -dir $out/ex [get_ips arty_ddr3]; exit }
 read_verilog -sv [glob $src/rtl/*.sv]
 read_xdc $src/rtl/ddr_top.xdc
+read_xdc $src/rtl/arty_ddr3_soc.xdc
+set_property processing_order LATE [get_files arty_ddr3_soc.xdc]
 synth_ip [get_ips arty_ddr3]
 synth_design -top ddr_top -part xc7a100tcsg324-1
 opt_design; place_design; phys_opt_design; route_design
