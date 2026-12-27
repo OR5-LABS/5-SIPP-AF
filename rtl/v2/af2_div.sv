@@ -43,18 +43,21 @@ module af2_div import af2_pkg::*; (
   wire [63:0] quot_n = one ? {quot[62:0], ~d1[64]} : {quot[61:0], ~d1[64], ~d2[64]};
 
   assign result = {w_q ? {32{res[31]}} : res[63:32], res[31:0]};
+  // Operands are taken in every idle cycle and res in every NORM cycle, so that neither the start condition nor
+  // the comparison of the operands has to enable these registers.
   always_ff @(posedge clk) begin
+    if (st == IDLE && !done) begin
+      want_rem <= op[1]; w_q <= w; neg <= op[1] ? an : (an ^ bn); dz <= (bx == 64'd0);
+      dd <= an ? -ax : ax; dv <= bn ? -bx : bx;
+    end
     done <= 1'b0;
     if (rst || kill) st <= IDLE;
     else case (st)
-      IDLE: if (start) begin
-        want_rem <= op[1]; w_q <= w; neg <= op[1] ? an : (an ^ bn); dz <= (bx == 64'd0);
-        dd <= an ? -ax : ax; dv <= bn ? -bx : bx; st <= NORM;
-      end
+      IDLE: if (start) st <= NORM;
       NORM: begin
+        res <= want_rem ? dd : {64{dz}};
         k_q <= k[5:0]; cnt <= {1'b0, k[5:0]} + 7'd1; quot <= '0; st <= ALIGN;
-        if (dz || k[6]) begin           // x/0 = -1, x%0 = x; |a| < |b|: 0 and a
-          res <= want_rem ? dd : {64{dz}};
+        if (dz || k[6]) begin           // x/0 = -1, x%0 = x; |a| < |b|: 0 and a (res is set below)
           if (want_rem && neg) st <= FIN; else begin done <= 1'b1; st <= IDLE; end
         end
       end

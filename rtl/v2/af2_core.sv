@@ -64,11 +64,13 @@ module af2_core import af2_pkg::*; #(
   // Pipeline registers and control
   // ==========================================================================
   logic [63:0] ifid_pc, ifid_pred_target, idex_pc, idex_pred_target, idex_imm, idex_rdata1, idex_rdata2, idex_br_target, idex_seq_next;
-  logic [31:0] ifid_instr, idex_instr, exmem_instr, memwb_instr;
+  logic [31:0] ifid_word, ifid_lo, ifid_hi, idex_instr, exmem_instr, memwb_instr;
+  logic        ifid_half;
   logic        ifid_valid, ifid_comp, ifid_fhi, ifid_pred_taken, idex_valid, idex_fhi, idex_pred_taken;
   logic [1:0]  ifid_flt, idex_flt, idex_fsel1, idex_fsel2;
   logic [31:0] ifid_ghist, idex_ghist, exmem_ghist, ghist;     // outcomes of the last branches
   bp_info_t    ifid_bp, idex_bp, exmem_bp;
+  logic        idex_x_alu, idex_x_mem, idex_x_link, idex_x_csr, idex_x_div, idex_x_fpu, idex_x_late, idex_x_limm;   // source of the EX result
   logic        ifid_dir, idex_late1, idex_late2;               // operands that are not known in EX
   logic [4:0]  idex_rs1;
   logic [5:0]  idex_rd, exmem_rd, memwb_rd;                    // 32..63: floating-point registers
@@ -78,10 +80,11 @@ module af2_core import af2_pkg::*; #(
   logic        idex_comp;
   ctl_t        idex;
   logic [63:0] exmem_pc, exmem_result, memwb_pc, memwb_result;
-  logic        exmem_valid, exmem_reg_we, exmem_mem, exmem_st, exmem_sc, exmem_mul, exmem_uns, exmem_nocount;
+  logic        exmem_valid, exmem_reg_we, exmem_mem, exmem_st, exmem_uns, exmem_nocount;
   logic [1:0]  exmem_size;
   // branches and jumps also carry what the predictor update and a late comparison need
-  logic        exmem_lalu, exmem_w;
+  logic        exmem_x_sc, exmem_x_mul, exmem_x_lalu, exmem_x_pass, exmem_w;   // source of the MEM result
+  logic [3:0]  exmem_lm, exmem_ls;                                             // load: byte groups
   alu_op_e     exmem_alu_op;
   logic        exmem_cti, exmem_br, exmem_jr, exmem_ret, exmem_taken, exmem_late1, exmem_late2, exmem_pt, exmem_ptok;
   logic [63:0] exmem_tgt, exmem_seq;
@@ -93,7 +96,7 @@ module af2_core import af2_pkg::*; #(
   logic [3:0]  tq_cause /*verilator public_flat_rd*/;
   logic [63:0] tq_epc /*verilator public_flat_rd*/, tq_tval /*verilator public_flat_rd*/;
   wire  [63:0] trap_vec;
-  wire         load_use, ex_wait, mem_stall, mem_trap, late_miss, m_nc;
+  wire         load_use, ex_wait, mem_stall, mem_trap, late_miss, m_nc, m_acc, m_late;
   wire         mem_kill = mem_trap | late_miss;               // the instruction in EX is squashed
   logic        kill_q;
   wire         m_done;
@@ -150,9 +153,8 @@ module af2_core import af2_pkg::*; #(
   wire [1:0]  if_flt  = pc_nc ? (xlat_i ? FLT_PAGE : FLT_ACCESS) : if_fault;
 
   wire [15:0] fetch_half = pc[1] ? if_rdata[31:16] : if_rdata[15:0];
-  // both halves are expanded, the selection comes last
+  // both halves are expanded; ID selects, so that the selection does not lengthen the fetch path
   wire [31:0] c_lo, c_hi;
-  wire [31:0] c_instr = pc[1] ? c_hi : c_lo;
   af2_rvc #(.FPU(FPU)) u_rvc_lo (.i(if_rdata[15:0]),  .o(c_lo));
   af2_rvc #(.FPU(FPU)) u_rvc_hi (.i(if_rdata[31:16]), .o(c_hi));
   wire        lo_comp = (if_rdata[1:0] != 2'b11), hi_comp = (if_rdata[17:16] != 2'b11);
@@ -196,7 +198,7 @@ module af2_core import af2_pkg::*; #(
       strad_lo <= if_rdata[31:16]; straddle <= 1'b1; ifid_valid <= 1'b0;
     end else begin
       ifid_valid <= 1'b1; ifid_pc <= pc; ifid_comp <= is_comp;
-      ifid_instr <= straddle ? {if_rdata[15:0], strad_lo} : is_comp ? c_instr : if_rdata;
+      ifid_word <= straddle ? {if_rdata[15:0], strad_lo} : if_rdata; ifid_lo <= c_lo; ifid_hi <= c_hi; ifid_half <= pc[1];
       ifid_raw <= fetch_half; ifid_flt <= if_flt; ifid_fhi <= straddle;
       ifid_pred_taken <= if_pred_taken; ifid_pred_target <= if_pred_target; ifid_ghist <= ghist; ifid_bp <= if_bp; ifid_dir <= if_dir;
       straddle <= next_in_hi && !hi_comp && !if_pred_taken; strad_lo <= if_rdata[31:16];
@@ -207,6 +209,7 @@ module af2_core import af2_pkg::*; #(
   // ==========================================================================
   // ID: decode, register read, late branch prediction
   // ==========================================================================
+  wire [31:0] ifid_instr = !ifid_comp ? ifid_word : ifid_half ? ifid_hi : ifid_lo;
   wire [5:0]  rs1, rs2, rd;
   wire [5:0]  rs3 = {1'b1, ifid_instr[31:27]};
   wire [11:0] id_csr = ifid_instr[31:20];
@@ -240,6 +243,7 @@ module af2_core import af2_pkg::*; #(
   wire late3 = dep && (idex_rd == rs3) && uses_rs3;
   // with an interrupt pending the branch waits, so that a polling loop can be interrupted at it
   logic irq_pend_q;
+  wire  d_mem = d.load | d.store | d.lr | d.sc | d.amo;
   wire  d_alu = d.reg_we && d.wb_sel == WB_ALU && !(d.load | d.lr | d.sc | d.amo | d.mul);
   assign load_use = ifid_valid && (late1 || late2 || late3) && !(d.branch && !irq_pend_q) && !d_alu;
 
@@ -309,6 +313,11 @@ module af2_core import af2_pkg::*; #(
       idex_br_target <= id_br_target; idex_seq_next <= id_seq_next;
       idex_pred_taken <= ifid_pred_taken | id_redir; idex_pred_target <= id_redir ? id_redir_tgt : ifid_pred_target;
       idex_ghist <= ifid_ghist; idex_bp <= ifid_bp; idex_late1 <= (d.branch || d_alu) && late1; idex_late2 <= (d.branch || d_alu) && late2;
+      idex_x_mem  <= d_mem;
+      idex_x_late <= (d.branch || d_alu) && (late1 || late2); idex_x_limm <= d.use_imm && !d.branch;
+      idex_x_link <= !d_mem && d.wb_sel == WB_LINK; idex_x_csr <= !d_mem && d.wb_sel == WB_CSR;
+      idex_x_div  <= !d_mem && d.wb_sel == WB_DIV;  idex_x_fpu <= !d_mem && d.wb_sel == WB_FPU;
+      idex_x_alu  <= !d_mem && d.wb_sel == WB_ALU && !((d.branch || d_alu) && (late1 || late2));
     end
   end
 
@@ -336,7 +345,8 @@ module af2_core import af2_pkg::*; #(
   logic       fpu_run;
   assign      fp_bad    = (idex.fpi && fs_off) || (idex.fp_rm && fp_rm > 3'd4);
   wire        fpu_ok    = idex.fpu && idex_flt == FLT_NONE && !fp_bad;
-  wire        fpu_start = ex_v && fpu_ok && !fpu_run && !fpu_done && !mem_stall && !mem_kill;
+  // started only when MEM holds neither an access nor a late branch: independent of the data port
+  wire        fpu_start = ex_v && fpu_ok && !fpu_run && !fpu_done && !m_acc && !(exmem_valid && m_late);
   always_ff @(posedge clk) fpu_run <= !rst && !rdr_q && !fpu_done && (fpu_run || fpu_start);
   if (FPU) begin : g_fpu
     af2_fpu u_fpu (.clk, .rst, .start(fpu_start), .kill(rdr_q), .op(af2_fpu_pkg::fop_e'(idex.fop)), .fmt(idex.fmt), .rm(fp_rm),
@@ -362,6 +372,7 @@ module af2_core import af2_pkg::*; #(
   // ---- misaligned: atomics always, others only when they cross a 64-byte line --
   wire        is_at   = idex.lr | idex.sc | idex.amo;
   wire        is_mem  = idex.load | idex.store | is_at;
+  wire        ex_rd_mem = idex.load | idex.lr | idex.amo;                   // delivers memory data
   wire [2:0]  szm     = {&idex.size, idex.size[1], |idex.size};              // bytes - 1
   wire [6:0]  last    = {1'b0, ls_addr[5:0]} + {4'd0, szm};
   wire        misal   = is_mem && (is_at ? |(ls_addr[2:0] & szm) : last[6]);
@@ -380,16 +391,16 @@ module af2_core import af2_pkg::*; #(
   // ---- waits in EX -----------------------------------------------------------
   // instret is counted when an instruction leaves MEM, so its reader waits for the older ones;
   // FENCE.I and SFENCE.VMA wait for older accesses, then for the memory system.
-  logic retire_q, cm_sent;
+  logic retire_q, cm_sent, fp_wr_q;
   wire  is_inst = idex.csr && (csr_a == 12'hB02 || csr_a == 12'hC02);
   // CSR instructions and trap returns wait until MEM is empty. Nothing older can fault, stall or
   // redirect then, so their effects need not look at the data port (and mstatus.FS, which a load
   // sets when it completes, is up to date).
   wire  is_sys  = idex.csr | idex.mret | idex.sret;
-  wire  sys_go  = ex_v && !exmem_valid && !ex_trap && !(is_inst && retire_q);
+  wire  sys_go  = ex_v && !exmem_valid && !fp_wr_q && !ex_trap && !(is_inst && retire_q);
   wire  is_cm   = (idex.fencei | idex.sfence) && idex_flt == FLT_NONE && !illegal;
   assign cm_req = ex_v && is_cm && !cm_sent && !exmem_valid;
-  assign ex_wait = ex_v && ((idex.div && idex_flt == FLT_NONE && !div_done) || (is_inst && retire_q) || (is_sys && exmem_valid) ||
+  assign ex_wait = ex_v && ((idex.div && idex_flt == FLT_NONE && !div_done) || (is_inst && retire_q) || (is_sys && (exmem_valid || fp_wr_q)) ||
                             (fpu_ok && !fpu_done) ||
                             (is_cm && !(cm_sent && cm_done)));
   always_ff @(posedge clk) cm_sent <= !rst && !rdr_q && (cm_req || (cm_sent && !cm_done));
@@ -415,7 +426,7 @@ module af2_core import af2_pkg::*; #(
     .mret(sys_go && idex.mret), .sret(sys_go && idex.sret), .mepc_o(mepc), .sepc_o(sepc),
     .priv_o(priv), .priv_d_o(dm_priv), .tvm_o(tvm), .tw_o(tw), .tsr_o(tsr), .sum_o(sum), .mxr_o(mxr), .satp_o(satp), .cnt_ok,
     .pmpcfg, .pmpaddr, .pmp_upd,
-    .fp_done(ex_go && !ex_trap && idex.fpu), .fp_flags(fpu_flags), .fp_wr(m_done && exmem_reg_we && exmem_rd[5]), .fs_off_o(fs_off), .frm_o(frm),
+    .fp_done(ex_go && !ex_trap && idex.fpu), .fp_flags(fpu_flags), .fp_wr(fp_wr_q), .fs_off_o(fs_off), .frm_o(frm),
     .retire(retire_q), .time_i, .mtip, .msip, .meip, .seip, .irq_req, .irq_cause);
   assign if_priv = priv;
 
@@ -469,25 +480,23 @@ module af2_core import af2_pkg::*; #(
   assign dm_be    = bmr[15:8] | bmr[7:0];                  // rotated inside the 64-bit lane
   assign dm_wdata = wdr[127:64] | wdr[63:0];
 
-  logic [63:0] ex_result;
-  always_comb case (idex.wb_sel)
-    WB_LINK: ex_result = idex_seq_next;
-    WB_CSR:  ex_result = csr_rd;
-    WB_DIV:  ex_result = div_y;
-    WB_FPU:  ex_result = fpu_y;
-    default: ex_result = alu_y;
-  endcase
+  // selects are registered (decided in ID); the ALU and the address join in the last gate
+  wire [63:0] ex_other = ({64{idex_x_link}} & idex_seq_next) | ({64{idex_x_csr}} & csr_rd) | ({64{idex_x_div}} & div_y) | ({64{idex_x_fpu}} & fpu_y) |
+                         ({64{idex_x_late}} & (!idex_late1 ? fwd1 : idex_x_limm ? idex_imm : fwd2));
 
   always_ff @(posedge clk) begin
     if (rst) exmem_valid <= 1'b0;
     else if (!mem_stall) begin
       exmem_valid <= ex_go && !ex_trap;
       exmem_pc <= idex_pc; exmem_instr <= idex_instr; exmem_rd <= idex_rd; exmem_reg_we <= idex.reg_we;
-      exmem_result <= is_mem ? ls_addr : idex_late ? (!idex_late1 ? fwd1 : (idex.use_imm && !idex.branch) ? idex_imm : fwd2) : ex_result;
-      exmem_mem <= is_mem; exmem_st <= idex.store | idex.sc | idex.amo; exmem_sc <= idex.sc; exmem_mul <= idex.mul;
+      exmem_result <= ({64{idex_x_alu}} & alu_y) | ({64{idex_x_mem}} & ls_addr) | ex_other;
+      exmem_mem <= is_mem; exmem_st <= idex.store | idex.sc | idex.amo;
+      exmem_x_sc <= idex.sc; exmem_x_mul <= idex.mul; exmem_x_lalu <= idex_x_late && !idex.branch;
+      exmem_x_pass <= !is_mem && !idex.mul && !(idex_x_late && !idex.branch);
+      exmem_lm <= {4{ex_rd_mem}} & {&idex.size, idex.size[1], |idex.size, 1'b1}; exmem_ls <= {4{ex_rd_mem}} & ~{&idex.size, idex.size[1], |idex.size, 1'b1};
       exmem_size <= idex.size; exmem_uns <= idex.uns;
       exmem_cti <= is_cti; exmem_br <= idex.branch; exmem_jr <= idex.jalr; exmem_ret <= is_ret; exmem_taken <= br_taken;
-      exmem_lalu <= idex_late && !idex.branch; exmem_w <= idex.w; exmem_alu_op <= idex.alu_op;
+      exmem_w <= idex.w; exmem_alu_op <= idex.alu_op;
       exmem_late1 <= idex_late1; exmem_late2 <= idex_late2; exmem_pt <= idex_pred_taken; exmem_ptok <= br_ptok;
       exmem_tgt <= idex.jalr ? jr_next : idex_br_target; exmem_seq <= idex_seq_next; exmem_bp <= idex_bp; exmem_ghist <= idex_ghist;
       exmem_nocount <= is_inst && csr_wr;       // a write of minstret replaces its own increment
@@ -497,7 +506,7 @@ module af2_core import af2_pkg::*; #(
   // ==========================================================================
   // MEM: data phase
   // ==========================================================================
-  wire        m_acc = exmem_valid && exmem_mem;
+  assign      m_acc = exmem_valid && exmem_mem;
   assign      m_nc  = m_acc && !((&exmem_result[63:39]) || !(|exmem_result[63:39]));
   assign mem_stall  = m_acc && !m_nc && !dm_valid;
   assign mem_trap   = m_nc || (m_acc && dm_valid && dm_fault != FLT_NONE);
@@ -506,7 +515,7 @@ module af2_core import af2_pkg::*; #(
   assign dm_kill    = m_nc || kill_q;
 
   // ---- late instructions: the missing operand is in MEM/WB now, the other one in EX/MEM ----
-  wire        m_late = exmem_br && (exmem_late1 | exmem_late2);
+  assign      m_late = exmem_br && (exmem_late1 | exmem_late2);
   wire [63:0] mx = exmem_late1 ? memwb_result : exmem_result, my = exmem_late2 ? memwb_result : exmem_result;
   wire [63:0] lalu_y;
   af2_alu u_late_alu (.op(exmem_alu_op), .w(exmem_w), .a(mx), .b(my), .y(lalu_y));
@@ -516,20 +525,21 @@ module af2_core import af2_pkg::*; #(
   assign late_miss = exmem_valid && m_late && (m_taken ? !(exmem_pt && exmem_ptok) : exmem_pt);
 
   wire [127:0] ld_rot = {dm_rdata, dm_rdata} >> {exmem_result[2:0], 3'b000};
-  logic [63:0] ld_data;
-  always_comb case (exmem_size)
-    2'd0:    ld_data = {{56{!exmem_uns & ld_rot[7]}},  ld_rot[7:0]};
-    2'd1:    ld_data = {{48{!exmem_uns & ld_rot[15]}}, ld_rot[15:0]};
-    2'd2:    ld_data = {{32{exmem_rd[5] | (!exmem_uns & ld_rot[31])}}, ld_rot[31:0]};    // FLW: NaN-boxed
-    default: ld_data = ld_rot[63:0];
-  endcase
+  // byte groups 7:0, 15:8, 31:16, 63:32: from the access (exmem_lm) or sign, zero or NaN-box (exmem_ls); one last gate
+  wire         ld_sgn  = (exmem_size == 2'd0) ? ld_rot[7] : (exmem_size == 2'd1) ? ld_rot[15] : ld_rot[31];
+  wire         ld_fill = exmem_rd[5] | (!exmem_uns & ld_sgn);
+  wire [63:0]  ld_m    = {{32{exmem_lm[3]}}, {16{exmem_lm[2]}}, {8{exmem_lm[1]}}, {8{exmem_lm[0]}}};
+  wire [63:0]  ld_s    = {{32{exmem_ls[3]}}, {16{exmem_ls[2]}}, {8{exmem_ls[1]}}, 8'd0};
+  wire [63:0]  m_other = ({64{exmem_x_mul}} & mul_y) | ({64{exmem_x_lalu}} & lalu_y) | ({64{exmem_x_pass}} & exmem_result) |
+                         {63'd0, exmem_x_sc & dm_sc_fail};
 
   assign m_done = exmem_valid && !mem_stall && !mem_trap;
   always_ff @(posedge clk) begin
     memwb_valid  <= !rst && m_done;
     retire_q     <= !rst && m_done && !exmem_nocount;
+    fp_wr_q      <= !rst && m_done && exmem_reg_we && exmem_rd[5];
     memwb_pc     <= exmem_pc; memwb_instr <= exmem_instr; memwb_rd <= exmem_rd; memwb_reg_we <= exmem_reg_we;
-    memwb_result <= exmem_sc ? {63'd0, dm_sc_fail} : exmem_mem ? ld_data : exmem_mul ? mul_y : exmem_lalu ? lalu_y : exmem_result;
+    memwb_result <= (ld_rot[63:0] & ld_m) | ({64{ld_fill}} & ld_s) | m_other;
   end
 
   // ==========================================================================
