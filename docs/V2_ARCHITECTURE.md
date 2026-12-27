@@ -1,6 +1,6 @@
 # 5-SIPP-AF v2: architecture and interfaces
 
-Status: design in progress. Nothing here is a result; measured numbers go into README.md.
+Status: implemented in `rtl/v2`. Measured results are in [README.md](../README.md).
 
 ## Goal
 A 64-bit application-class core that is measurably better than SHAKTI C-class on the same terms:

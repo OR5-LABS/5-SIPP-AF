@@ -44,15 +44,6 @@ The failure in riscv-tests is `rv64ui-ma_data`: it needs accesses that cross a 6
 - Bugs put in on purpose to check `verif/lockstep`: a store behind a late branch that is not withdrawn, and a branch that never yields to an interrupt.
   Both are found.
 
-## Not covered
-
-- Random programs that change PMP settings, and interrupts that interrupt a handler, on the whole design. The first is covered by the certification
-  tests, the second on the core alone.
-- Not generated in the comparison with Spike, because both behaviours are legal or configured differently: accesses that cross a line, a
-  store-conditional without its load-reserved just before, WFI, counters.
-- Formal verification.
-- Bus errors on write-backs (known to be ignored) and other bus masters.
-
 ## Figures of the earlier core
 
 See [docs/old-core/tests.md](docs/old-core/tests.md); they do not apply to v2.
