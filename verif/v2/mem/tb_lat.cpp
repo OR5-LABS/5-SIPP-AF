@@ -54,12 +54,12 @@ int main(int c,char **v){ std::vector<int> ls; for(int i=1;i<c;i++) ls.push_back
       printf("  superpage replaces a table without SFENCE.VMA: ok (%lx %lx)\n",x,y);
       // Directed: a read-only page becomes a writable page elsewhere, again without SFENCE.VMA. The line of the old page is still
       // in the cache under the same virtual address; afterwards one of the two may answer, not both.
-      const u64 V2=V+0x200000, T3=B+0x16000; t->dm_priv=3; store(T1+8,((T3>>12)<<10)|1); store(T3,(0x80045ULL<<10)|0x43); store(B+0x45000,0x555); store(B+0x46000,0x111);
+      const u64 V2=V+0x200000, T3=B+0x16000; t->dm_priv=3; store(T1+8,((T3>>12)<<10)|1); store(T3,(0x80045ULL<<10)|0x43); store(B+0x45140,0x555); store(B+0x46140,0x111);   // another set than the tables
       t->cm_req=1; tick(); t->cm_req=0; while(!t->cm_done) tick(); tick(); t->dm_priv=1;
-      if(load(V2)!=0x555){ puts("FAIL read-only mapping"); exit(1); }
+      if(load(V2+0x140)!=0x555){ puts("FAIL read-only mapping"); exit(1); }
       t->dm_priv=3; store(T3,(0x80046ULL<<10)|0xCF); t->dm_priv=1;
-      int k=0; while(store(V2,0x222)) if(++k>3){ puts("FAIL store keeps faulting"); exit(1); }
-      idle(6); x=load(V2); if(x!=0x222&&x!=0x555){ printf("FAIL two lines answer: %lx\n",x); exit(1); }
+      int k=0; while(store(V2+0x140,0x222)) if(++k>3){ puts("FAIL store keeps faulting"); exit(1); }
+      idle(6); x=load(V2+0x140); if(x!=0x222&&x!=0x555){ printf("FAIL two lines answer: %lx\n",x); exit(1); }
       printf("  read-only page replaced without SFENCE.VMA: ok (%lx, %d faults before)\n",x,k); }
     dacc(B+0x21040,0); u64 s0=now; int n=0; t->dm_op=0; t->dm_size=3; for(int i=0;i<64;i++){ t->dm_req=1; t->dm_va=B+0x21040+8*(i&7); tick(); n+=t->dm_valid; } t->dm_req=0; printf("  64 loads back to back: %lu cycles, %d answers\n",now-s0,n); delete t; }
 }
