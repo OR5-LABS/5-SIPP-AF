@@ -111,7 +111,13 @@ struct Gen{ std::mt19937_64 g; uint8_t*m; u32 pc=0; u32 R(u32 n){return g()%n;}
   case 22:{u32 k=R(5);if(k==0)h(1|4<<13|R(3)<<10|(2+R(6))<<7|R(32)<<2|R(2)<<12);else if(k==1){u32 r=rd();if(!r)r=7;h(2|r<<7|R(32)<<2|R(2)<<12);}else if(k==2)h(R(255)<<5|(2+R(6))<<2|0x20);else if(k==3){u32 r=rd();if(!r)r=5;u32 q=R(63)+1;h(1|3<<13|r<<7|(q&31)<<2|(q>>5)<<12);}else h(1|R(32)<<2|R(2)<<12);break;} // shifts, slli, addi4spn, lui, nop hints
   case 23:{u32 k=R(4),r=10+R(6);if(k==0)h(2|2<<13|r<<7|R(32)<<2|R(2)<<12);else if(k==1)h(2|3<<13|r<<7|R(32)<<2|R(2)<<12);else if(k==2)h(2|6<<13|R(64)<<7|rs()<<2);else h(2|7<<13|R(64)<<7|rs()<<2);break;} } }
  u32 lowcsr(){static const u32 c[]={0x100,0x104,0x105,0x140,0x141,0x142,0x143,0x144,0x180,0x106,0xC00,0xC01,0xC02,0x300,0x340,0xF14};return c[R(16)];}
- void block(){ u32 k=R(40); if(k<18){simple();return;}
+ // a branch on the result of the instruction just before it, with side effects on the wrong path
+ void latebr(){ u32 d=5+R(14);while(d==8||d==9)d=5+R(14); u32 q=R(6),z=R(4); if(q==0&&(F&F_AMO))w((R(2)?1:0)<<27|rs()<<20|8<<15|(2+R(2))<<12|d<<7|0x2f);else if(q==1)w(RR(1,rs(),rs(),R(4),d,0x33));else if(q==2&&(F&F_AMO)){w(2<<27|8<<15|3<<12|10<<7|0x2f);w(3<<27|rs()<<20|8<<15|3<<12|d<<7|0x2f);}else w(I(R(32)*8,8,z?3:R(7),d,3));
+  static const u32 f[]={0,1,4,5,6,7};u32 e=R(5);u32 at=pc;w(0);u32 n=1+R(4);for(u32 i=0;i<n;i++){u32 y=R(6);if(y<2)w(S(R(32)*8,rs(),8,3));else if(y==2&&(F&F_CSR))w(C(0x340,rs(),1,rd()));else if(y==3&&(F&F_CSR))w(R(2)?0x100073:0xffffffff);else if(y==4&&(F&F_AMO))w(rs()<<20|8<<15|3<<12|rd()<<7|0x2f);else simple();}
+  u32 sv=pc;pc=at;w(Bt((s32)sv-(s32)at,e==0?rs():d,e==1?d:e==2?0:e==0?d:rs(),f[R(6)]));pc=sv; }
+ void block(){ u32 k=R(44); if(k>=40){ if(k<43||!(F&F_AMO)){latebr();return;}
+   w(I(30+R(60),0,0,4,0x13));w(S(0,4,8,3));w(I(-1,0,0,3,0x13));u32 t=pc;w(3<<20|8<<15|3<<12|27<<7|0x2f);w(Bt((s32)t-(s32)pc,27,0,1));return;} // counts down in memory: only an atomic and its branch
+  if(k<18){simple();return;}
   if(k<22){u32 at=pc;bool c=R(3)==0;if(c)h(0);else w(0);u32 n=R(6);for(u32 i=0;i<n;i++)simple();s32 o=pc-at;u32 sv=pc;pc=at;static const u32 f[]={0,1,4,5,6,7};if(c){u32 u=o;h(1|(6+R(2))<<13|(u>>8&1)<<12|(u>>3&3)<<10|(2+R(6))<<7|(u>>6&3)<<5|(u>>1&3)<<3|(u>>5&1)<<2);}else w(Bt(o,rs(),rs(),f[R(6)]));pc=sv;return;}
   if(k<24){w(I(1+R(9),0,0,4,0x13));if(R(2))h(1);u32 t=pc,n=1+R(6);for(u32 i=0;i<n;i++)simple();w(I(-1,4,0,4,0x13));w(Bt((s32)t-(s32)pc,4,0,1));return;}
   if(k<26){u32 a=pc;w(0);u32 b=pc;w(0);u32 f=pc,n=R(4);for(u32 i=0;i<n;i++)simple();if(R(2))h(0x8082);else w(0x8067);u32 e=pc;pc=a;w(Jt(f-a,1));pc=b;if(R(2)&&e-b<2048){u32 u=e-b;h(1|5<<13|(u>>11&1)<<12|(u>>4&1)<<11|(u>>8&3)<<9|(u>>10&1)<<8|(u>>6&1)<<7|(u>>7&1)<<6|(u>>1&7)<<3|(u>>5&1)<<2);h(1);}else w(Jt(e-b,0));pc=e;return;}

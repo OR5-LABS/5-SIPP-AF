@@ -29,5 +29,14 @@ package af2_pkg;
     logic        lr, sc, amo;  // amo: read-modify-write
     logic        illegal;
   } ctl_t;
+
+  // what the direction predictor read for a branch (af2_tage.sv)
+  typedef struct packed {
+    logic [1:0]      base;
+    logic [2:0]      hit;
+    logic [2:0][2:0] ctr;
+    logic [2:0][1:0] u;
+    logic [2:0][7:0] tag;
+  } bp_info_t;
 endpackage
 `endif
