@@ -203,7 +203,8 @@ module af2_core import af2_pkg::*; #(
   // ==========================================================================
   // ID: decode, register read, late branch prediction
   // ==========================================================================
-  wire [5:0]  rs1, rs2, rd, rs3 = {1'b1, ifid_instr[31:27]};
+  wire [5:0]  rs1, rs2, rd;
+  wire [5:0]  rs3 = {1'b1, ifid_instr[31:27]};
   wire [11:0] id_csr = ifid_instr[31:20];
   ctl_t       d;
   wire        uses_rs1, uses_rs2, uses_rs3;
@@ -324,7 +325,8 @@ module af2_core import af2_pkg::*; #(
 
   // ---- floating-point unit: one operation at a time, started like the divider ----
   wire        fs_off, fp_bad, fpu_done;
-  wire [2:0]  frm, fp_rm = (idex_instr[14:12] == 3'b111) ? frm : idex_instr[14:12];
+  wire [2:0]  frm;
+  wire [2:0]  fp_rm = (idex_instr[14:12] == 3'b111) ? frm : idex_instr[14:12];
   wire [63:0] fpu_y;
   wire [4:0]  fpu_flags;
   logic       fpu_run;
