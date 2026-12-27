@@ -3,6 +3,7 @@
 // same address in one cycle return the old data.
 module af2_mem_bram #(parameter int AW = 9) (
   input  logic          clk,
+  input  logic          en,                  // read enable: rd holds when 0
   input  logic [AW-1:0] ra,
   output logic [63:0]   rd,
   input  logic [7:0]    we,
@@ -13,7 +14,7 @@ module af2_mem_bram #(parameter int AW = 9) (
   initial for (int i = 0; i < (1 << AW); i++) mem[i] = 64'd0;
   always_ff @(posedge clk) begin
     for (int b = 0; b < 8; b++) if (we[b]) mem[wa][8*b +: 8] <= wd[8*b +: 8];
-    rd <= mem[ra];
+    if (en) rd <= mem[ra];
   end
 endmodule
 

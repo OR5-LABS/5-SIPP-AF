@@ -78,16 +78,21 @@ module af2_mem_top import af2_mem_pkg::*; #(
   end
   assign cm_done = cm_f || inv_done;
   wire tlb_flush = sf || pmp_upd;
+  // the virtual tags of the caches belong to one satp, SUM and MXR
+  logic [63:0] satp_q; logic sum_q, mxr_q;
+  always_ff @(posedge clk) begin satp_q <= satp; sum_q <= sum; mxr_q <= mxr; end
+  wire satp_new = (satp_q != satp);
+  wire perm_new = (sum_q != sum) || (mxr_q != mxr);
 
   af2_mem_icache #(.TLB_N(TLB_N), .UNC_END(FETCH_UNC_END)) u_i (.clk, .rst, .if_req, .if_flush, .if_va, .if_sign, .if_valid,
-    .if_rdata, .if_fault, .trans_on, .asid(satp[59:44]), .priv(if_priv), .tlb_flush, .inv_req, .inv_done,
+    .if_rdata, .if_fault, .trans_on, .asid(satp[59:44]), .priv(if_priv), .tlb_flush, .ctx_new(satp_new), .inv_req, .inv_done,
     .w_req(i_wreq), .w_vpn(i_wvpn), .w_bare(i_wbare), .w_done(i_wdone), .w_fill(i_fill), .w_fault, .w_fe(fe),
     .ar_v(i_arv), .ar_a(i_ara), .ar_line(i_line), .ar_rdy(i_arrdy), .r_v(m_rvalid && !m_rid[0]), .r_err(m_rresp[1]),
     .r_d(m_rdata), .r_rdy(i_rrdy));
 
   af2_mem_dcache #(.TLB_N(TLB_N)) u_d (.clk, .rst, .dm_req, .dm_va, .dm_sign, .dm_op, .dm_amo, .dm_size, .dm_wdata, .dm_be,
     .dm_kill, .dm_valid, .dm_rdata, .dm_fault, .dm_sc_fail, .trans_on, .asid(satp[59:44]), .priv(dm_priv), .sum, .mxr,
-    .tlb_flush, .clean_req, .clean_done, .w_req(d_wreq), .w_vpn(d_wvpn), .w_bare(d_wbare), .w_done(d_wdone),
+    .tlb_flush, .ctx_new(satp_new || perm_new), .clean_req, .clean_done, .w_req(d_wreq), .w_vpn(d_wvpn), .w_bare(d_wbare), .w_done(d_wdone),
     .w_fill(d_fill), .w_fault, .w_fe(fe), .pt_req, .pt_pa, .pt_ack, .pt_err, .pt_data,
     .ar_v(d_arv), .ar_a(d_ara), .ar_line(d_line), .ar_size(d_arsz), .ar_rdy(d_arrdy), .r_v(m_rvalid && m_rid[0]),
     .r_err(m_rresp[1]), .r_d(m_rdata), .r_rdy(d_rrdy), .aw_v(m_awvalid), .aw_a(m_awaddr), .aw_line(d_aw_line),

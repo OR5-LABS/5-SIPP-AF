@@ -1,14 +1,16 @@
 // af2_mem_dcache.sv - L1 data cache: 16 KB, 4 ways, 64-byte lines, virtually indexed, physically
 // tagged, write-back, write-allocate, with D-TLB, atomics, uncached accesses and page-table reads.
 //
-// Timing. The data RAMs are read with the EX address (dm_va). In the next cycle the TLB, the tags
-// (LUT RAM) and the way select work from registers, and dm_valid is given in that cycle on a hit.
+// Timing. The data RAMs and the virtual tags (af2_mem_vtag) are read with the EX address (dm_va). In the
+// next cycle a load or store whose virtual tag matches is answered: nothing but one compare and the way
+// select. In the same cycle the TLB looks up the page; without a match the state CHK uses its registered
+// result and the physical tags one cycle later, and enters the virtual tag.
 // The RAM address is selected by registered state only, never by a hit.
 // A store hit goes to a one-entry buffer (s0) at the end of its data phase, unless it is killed,
 // and from there to the RAM in the next cycle. Reads forward from s0 and from the write of the
 // previous cycle (s1).
-//   load, store, LR hit: dm_valid in the first data cycle.   SC, AMO hit: one cycle more.
-//   store across a doubleword: one more; load across a doubleword: three more; faults: one more.
+//   load, store hit: dm_valid in the first data cycle; one more if the virtual tag does not match.
+//   LR: one more; SC, AMO: two more; store across a doubleword: two more, load: four more; faults: two more.
 // Refills start with the wanted doubleword; a plain load gets it at once.
 `include "af2_mem_pkg.sv"
 module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
@@ -33,6 +35,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   input  logic              sum, mxr,
   // maintenance
   input  logic              tlb_flush,
+  input  logic              ctx_new,             // satp, SUM or MXR changed
   input  logic              clean_req,           // pulse: write back every dirty line
   output logic              clean_done,          // pulse, the memory has everything
   // walker
@@ -66,12 +69,12 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   input  logic              wr_rdy,
   input  logic              b_v, b_err
 );
-  typedef enum logic [3:0] { INIT, RUN, REPLAY, MISS, COPY, REFILL, AMO, X_RD, X_LD, X_S1, X_S2,
+  typedef enum logic [4:0] { INIT, RUN, CHK, REPLAY, MISS, COPY, REFILL, AMO, X_RD, X_LD, X_S1, X_S2,
                              U_RD, U_WR, SW_A, SW_B, SW_E } st_e;
   st_e st;
 
   // ---- the access of the core -------------------------------------------------------------
-  logic        q_v, q_walk, q_sign, q_trans, q_sum, q_mxr, q_cross, q_fast, q_mis;
+  logic        q_v, q_walk, q_sign, q_trans, q_sum, q_mxr, q_cross, q_fast, q_vt, q_mis;
   logic [38:0] q_va;
   logic [2:0]  q_op;
   logic [4:0]  q_amo;
@@ -87,17 +90,19 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     q_va <= dm_va; q_sign <= dm_sign; q_op <= dm_op; q_amo <= dm_amo; q_size <= dm_size; q_wd <= dm_wdata; q_be <= dm_be;
     q_trans <= trans; q_priv <= priv; q_sum <= sum; q_mxr <= mxr; q_cross <= crs;
     q_fast <= !crs && (dm_op == OP_LOAD || dm_op == OP_STORE || dm_op == OP_LR);
+    q_vt   <= !crs && (dm_op == OP_LOAD || dm_op == OP_STORE);  // may use the virtual tag
     q_mis  <= |(dm_va[2:0] & {dm_size == 2'd3, dm_size[1], |dm_size});
   end
   wire q_ld = (q_op == OP_LOAD) || (q_op == OP_LR), q_st = !q_ld;
   wire q_at = (q_op != OP_LOAD) && (q_op != OP_STORE);
 
   // ---- translation --------------------------------------------------------------------------
-  logic tok, thit, tpf, taf, tdrop, look;
+  logic tok, thit, tpf, taf, twok, tdrop, look;
+  logic t_ok, t_hit, t_pf, t_wok;                // registered for CHK
   logic [PPN_W-1:0] ppn;
   af2_mem_tlb #(.N(TLB_N)) u_tlb (.clk, .rst, .flush(tlb_flush), .asid, .vpn(q_va[38:12]), .bare_n(dm_req ? !trans : !q_trans),
     .priv(q_priv), .sum(q_sum), .mxr(q_mxr), .is_x(1'b0), .is_ld(q_ld), .is_w(q_st), .need_r(q_ld || q_op == OP_AMO),
-    .phys(pt), .phys_ppn(pt_a[PA_W-1:12]), .ok(tok), .hit(thit), .pf(tpf), .af(taf), .ppn, .drop(tdrop),
+    .ok(tok), .hit(thit), .pf(tpf), .af(taf), .wok(twok), .ppn, .drop(tdrop),
     .fill(w_fill), .fe(w_fe));
   wire q_badva = q_trans ? (q_sign != q_va[38]) : q_sign;       // not canonical
   assign w_vpn = q_va[38:12]; assign w_bare = !q_trans;
@@ -116,7 +121,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   logic [18:0] m_vtag;
   logic [5:0]  m_idx;
   logic [19:0] tag [4];                          // {valid, PA[30:12]}; PA[31] is 1 in main memory
-  logic [3:0]  hit, dirty, vic;
+  logic [3:0]  hit, vh, dirty, vic;
   logic [2:0]  plru;
   logic        tag_we, dirty_we, pl_we;
   logic [3:0]  tag_way, dirty_way;
@@ -126,29 +131,35 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   logic [2:0]  pl_wd;
   logic [2:0]  cnt;
 
-  wire a_core = ((st == RUN) && !pt) || (st == AMO);
+  wire chk    = (st == CHK);
+  wire fast;
+  wire ren    = !look || fast;                    // keep the data for CHK
+  wire a_core = ((st == RUN || st == CHK) && !pt) || (st == AMO);
   assign ra = a_core ? dm_va[11:3] : ra_int;
-  always_ff @(posedge clk) ra_q <= ra;
+  always_ff @(posedge clk) if (ren) ra_q <= ra;
   for (genvar w = 0; w < 4; w++) begin : g_way
-    af2_mem_bram u_d (.clk, .ra, .rd(rd[w]), .we({8{s0_v && s0.way[w]}} & s0.be), .wa(s0.a), .wd(s0.d));
-    af2_mem_lram #(.W(20)) u_t (.clk, .ra(ra_q[8:3]), .rd(tag[w]), .we(tag_we && tag_way[w]), .wa(m_idx), .wd(tag_wd));
+    af2_mem_bram u_d (.clk, .en(ren), .ra, .rd(rd[w]), .we({8{s0_v && s0.way[w]}} & s0.be), .wa(s0.a), .wd(s0.d));
+    af2_mem_lram #(.W(20)) u_t (.clk, .ra(m_idx), .rd(tag[w]), .we(tag_we && tag_way[w]), .wa(m_idx), .wd(tag_wd));
     af2_mem_lram #(.W(1)) u_m (.clk, .ra(m_idx), .rd(dirty[w]), .we(dirty_we && dirty_way[w]), .wa(dirty_wa), .wd(dirty_wd));
-    assign hit[w] = (tag[w] == {1'b1, ppn[18:0]});
+    assign hit[w] = (tag[w] == {1'b1, m_pa[30:12]});
   end
   af2_mem_lram #(.W(3)) u_p (.clk, .ra(ra_q[8:3]), .rd(plru), .we(pl_we), .wa(pl_wa), .wd(pl_wd));
   // tree replacement: plru[0] = 1: ways 2,3 are older; plru[1], plru[2]: older way in each pair
-  assign vic = plru[0] ? (plru[2] ? 4'b1000 : 4'b0100) : (plru[1] ? 4'b0010 : 4'b0001);
+  assign vic = m_plru[0] ? (m_plru[2] ? 4'b1000 : 4'b0100) : (m_plru[1] ? 4'b0010 : 4'b0001);
   function automatic logic [2:0] touch(input logic [2:0] p, input logic [3:0] w);
     touch = {(|w[3:2]) ? w[2] : p[2], (|w[1:0]) ? w[0] : p[1], |w[1:0]};
   endfunction
 
   // ---- hit path ---------------------------------------------------------------------------------
-  wire       main  = ppn[PPN_W-1];
+  wire       main  = m_pa[PA_W-1];                                 // in CHK
   wire       any   = |hit;
-  wire       tgood = tok && !(q_badva && !pt);
-  wire       lhit  = look && tgood && main && any;                 // tag hit with permission
-  wire       fast  = lhit && !pt && q_fast;
-  wire [3:0] rsel  = look ? hit : sel_q;
+  wire       tgood = pt || (t_ok && !q_badva);
+  wire       chit  = chk && tgood && main && any;                  // physical tag hit with permission
+  wire       cfast = chit && !pt && q_fast;
+  assign     fast  = look && !pt && q_vt && (|vh);
+  wire [3:0] rsel  = look ? vh : chk ? hit : sel_q;
+  af2_mem_vtag u_vt (.clk, .rst, .flush(tlb_flush || ctx_new), .en(ren), .ra(ra[8:3]), .key({q_sign, q_trans, q_priv, q_va[38:12]}), .need_w(q_st),
+    .hit(vh), .look, .set(chit && !pt), .set_way(hit), .set_wok(t_wok), .clr(rl), .clr_way(sel_q), .idx(m_idx));
   wire       f0    = s0_v && (s0.a == ra_q) && (|(s0.way & rsel));
   wire       f1    = s1_v && (s1.a == ra_q) && (|(s1.way & rsel));
   logic [63:0] rdat;
@@ -165,11 +176,11 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   logic        rs_v;                             // reservation, on the physical line
   logic [PA_W-1:6] rs_a;
   wire         rs_ok = rs_v && (rs_a == m_pa[PA_W-1:6]);
-  assign dm_valid   = fast || ret_v || (st == AMO) || (st == X_S1);
-  assign dm_rdata   = look ? rdat : old;
+  assign dm_valid   = fast || cfast || ret_v || (st == AMO) || (st == X_S1);
+  assign dm_rdata   = (look || chk) ? rdat : old;
   assign dm_fault   = ret_v ? ret_f : F_NONE;
   assign dm_sc_fail = (st == AMO) && (q_op == OP_SC) && !rs_ok;
-  assign tdrop      = look && !pt && tpf;
+  assign tdrop      = chk && !pt && t_pf;
 
   // ---- atomic operation ---------------------------------------------------------------------------
   wire         aw64 = q_size[0];
@@ -211,7 +222,6 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   wire         rl   = rf && (beats == 4'd7);
   wire         own  = m_own && !dm_kill;
   wire         rerr = m_err || r_err;
-  wire         done = pt ? lhit : (dm_kill || fast);               // the looked-up access is finished
 
   always_comb begin
     case (st)
@@ -237,23 +247,27 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     if (dm_kill) begin q_v <= 1'b0; q_walk <= 1'b0; m_own <= 1'b0; end
     if (clean_req) clean_p <= 1'b1;
     if (!pt) pt_a <= pt_pa[PA_W-1:3];
-    if (look || st == X_LD) for (int b = 0; b < 8; b++)
+    if (chk || st == X_LD) for (int b = 0; b < 8; b++)
       if (st != X_LD || 3'(b) < m_pa[2:0]) old[8*b +: 8] <= rdat[8*b +: 8];
     if (look) begin
       m_pa   <= pt ? {pt_a, 3'd0} : {ppn, q_va[11:0]};
+      t_ok   <= tok; t_hit <= thit; t_pf <= tpf; t_wok <= twok;
       m_idx  <= ra_q[8:3]; m_plru <= plru;
-      sel_q  <= any ? hit : vic;
-      pl_we  <= lhit; pl_wa <= ra_q[8:3]; pl_wd <= touch(plru, hit);
+      pl_we  <= fast; pl_wa <= ra_q[8:3]; pl_wd <= touch(plru, vh);
     end
-    if (look || st == SW_B) begin
+    if (chk) begin
+      sel_q  <= any ? hit : vic;
+      pl_we  <= chit; pl_wa <= m_idx; pl_wd <= touch(m_plru, hit);
+    end
+    if (chk || st == SW_B) begin
       m_vtag <= '0;
       for (int w = 0; w < 4; w++) if (pick[w]) m_vtag <= tag[w][18:0];
     end
 
     // store buffer input: data by state, valid below
     s0_st  <= (st != REFILL);
-    s0.way <= (st == RUN) ? hit : sel_q;
-    s0.a   <= (st == RUN) ? ra_q : (st == REFILL) ? {m_idx, rcnt} : (st == X_S2) ? m_pa[11:3] + 9'd1 : m_pa[11:3];
+    s0.way <= look ? vh : chk ? hit : sel_q;
+    s0.a   <= (look || chk) ? ra_q : (st == REFILL) ? {m_idx, rcnt} : (st == X_S2) ? m_pa[11:3] + 9'd1 : m_pa[11:3];
     s0.d   <= (st == REFILL) ? r_d : (st == AMO) ? a_w : (st == X_S2) ? s0.d : q_wd;
     for (int b = 0; b < 8; b++)
       s0.be[b] <= (st == REFILL) ? 1'b1 : (st == X_S1) ? (q_be[b] && 3'(b) >= m_pa[2:0]) : (st == X_S2) ? (m_be[b] && 3'(b) < m_pa[2:0]) : q_be[b];
@@ -261,24 +275,31 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     case (st)
       INIT: begin m_idx <= m_idx + 1'b1; if (&m_idx) st <= RUN; end
       RUN: if (look) begin
-        if (done) begin
-          if (pt) begin pt_ack <= 1'b1; pt_err <= 1'b0; pt <= 1'b0; if (q_v && !q_walk && !dm_kill) st <= REPLAY; end
-          else begin q_v <= 1'b0; look <= dm_req; end
+        if (!pt && (dm_kill || fast)) begin
+          q_v <= 1'b0; look <= dm_req && fast;                     // without fast the RAMs did not read dm_va
           s0_v <= fast && !dm_kill && q_op == OP_STORE;
-          if (fast && !dm_kill && q_op == OP_LR) begin rs_v <= 1'b1; rs_a <= {ppn, q_va[11:6]}; end
-        end else if (!pt && !q_badva && !thit) q_walk <= 1'b1;
-        else if (!pt && (!tgood || (!main && (q_at || q_mis)))) begin
-          ret_v <= 1'b1; ret_f <= ((q_badva && q_trans) || (tpf && !q_badva)) ? F_PAGE : F_ACCESS; q_v <= 1'b0;
-        end else if (!main) begin
-          m_own <= 1'b1; st <= (q_op == OP_STORE) ? U_WR : U_RD; ar_v <= (q_op == OP_LOAD); ar_line <= 1'b0;
-        end else if (!any) begin
-          m_own <= !pt; st <= MISS;
-        end else st <= q_at ? AMO : q_st ? X_S1 : X_RD;
+        end else if (s1_v && s1.a == ra_q) st <= REPLAY;           // s1 is needed and gone in CHK
+        else st <= CHK;
       // these do not look at dm_req (it depends on the hit); a request in the same cycle waits in q
       end else if (pt_req && !pt_ack && (q_walk || !q_v)) begin pt <= 1'b1; st <= REPLAY; end
       else if (q_v && !q_walk) st <= REPLAY;
       else if (clean_p && !q_v && !s0_v) begin clean_p <= 1'b0; sweep <= 1'b1; m_idx <= '0; cnt <= '0; st <= SW_A; end
       else look <= dm_req;
+      CHK: if (pt) begin
+        if (any) begin pt_ack <= 1'b1; pt_err <= 1'b0; pt <= 1'b0; st <= (q_v && !q_walk && !dm_kill) ? REPLAY : RUN; end
+        else begin m_own <= 1'b0; st <= MISS; end
+      end else if (dm_kill || cfast) begin
+        q_v <= 1'b0; look <= dm_req; st <= RUN;
+        s0_v <= cfast && !dm_kill && q_op == OP_STORE;
+        if (cfast && !dm_kill && q_op == OP_LR) begin rs_v <= 1'b1; rs_a <= m_pa[PA_W-1:6]; end
+      end else if (!q_badva && !t_hit) begin q_walk <= 1'b1; st <= RUN; end
+      else if (!tgood || (!main && (q_at || q_mis))) begin
+        ret_v <= 1'b1; ret_f <= ((q_badva && q_trans) || (t_pf && !q_badva)) ? F_PAGE : F_ACCESS; q_v <= 1'b0; st <= RUN;
+      end else if (!main) begin
+        m_own <= 1'b1; st <= (q_op == OP_STORE) ? U_WR : U_RD; ar_v <= (q_op == OP_LOAD); ar_line <= 1'b0;
+      end else if (!any) begin
+        m_own <= 1'b1; st <= MISS;
+      end else st <= q_at ? AMO : q_st ? X_S1 : X_RD;
       REPLAY: begin st <= RUN; look <= pt || (q_v && !dm_kill && !dm_req); end
       MISS: begin                                                 // the previous victim must be in memory
         cnt <= '0; beats <= '0; m_err <= 1'b0; rcnt <= m_pa[5:3];

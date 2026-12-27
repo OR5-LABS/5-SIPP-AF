@@ -293,7 +293,7 @@ int main(int argc,char **argv){
       } else {
         if(t->dm_valid) cov["kill_with_valid"]++;
         if(kill){ t->dm_kill=1; n_kill++; can=t->dm_valid; d_out=false; stall=0;
-          if(st==3||st==4||st==5) cov["kill_during_refill"]++; else if(R(u_d__DOT__q_walk)) cov["kill_during_walk"]++; else if(st==6) cov["kill_atomic_last_cycle"]++;
+          if(st==4||st==5||st==6) cov["kill_during_refill"]++; else if(R(u_d__DOT__q_walk)) cov["kill_during_walk"]++; else if(st==7) cov["kill_atomic_last_cycle"]++;
           if(unc) cov["kill_uncached"]++; }
         else if(++stall>5000) fail("data port hangs, state "+std::to_string(st)+" walker "+std::to_string(wst));
       }
@@ -352,14 +352,14 @@ int main(int argc,char **argv){
     t->if_va=rnd64()&0x7fffffffffULL; t->if_sign=rn(2);
     bool seq=i_out && t->if_valid;
     if(redirect || !i_out || (seq && pc(p_ireq)) || (!seq && pc(p_red))){
-      if(i_out && !seq){ n_redir++; int is=R(u_i__DOT__st); if(is==3||is==4) cov["redirect_during_refill"]++; else if(R(u_i__DOT__q_walk)) cov["redirect_during_walk"]++; }
+      if(i_out && !seq){ n_redir++; int is=R(u_i__DOT__st); if(is==4||is==5) cov["redirect_during_refill"]++; else if(R(u_i__DOT__q_walk)) cov["redirect_during_walk"]++; }
       if(seq && !redirect && !pc(120)) iva=(iva+4)&0x7fffffffffULL; else { bool s; iva=pick_va(s,false); isg=s; }
       if(redirect || pc(20)){ if((((satp>>60)==8&&ipriv!=3)) && !pc(5)) isg=(iva>>38)&1; }
       t->if_req=1; t->if_flush=!seq; t->if_va=iva; t->if_sign=isg; i_out=true; i_chk=false; istall=0;
     }
     // ---- internal coverage ----
     static int st_p; bool ent=st!=st_p; st_p=st;
-    if(wst){ if(st==4 && ent) cov["eviction_during_walk"]++; if(R(u_d__DOT__pt) && st==5 && ent) cov["refill_of_page_table"]++; if(t->pmp_upd||R(sf)) cov["flush_during_walk"]++; }
+    if(wst){ if(st==5 && ent) cov["eviction_during_walk"]++; if(R(u_d__DOT__pt) && st==6 && ent) cov["refill_of_page_table"]++; if(t->pmp_upd||R(sf)) cov["flush_during_walk"]++; }
     if(wst==6 && R(u_w__DOT__p_done) && !R(u_w__DOT__p_uni)) cov["superpage_split_by_pmp"]++;
     if(R(u_d__DOT__f0)&&R(u_d__DOT__fast)) cov["forward_s0"]++; if(R(u_d__DOT__f1)&&R(u_d__DOT__fast)) cov["forward_s1"]++;
     t->eval(); axi_edge(); t->clk=1; t->eval();

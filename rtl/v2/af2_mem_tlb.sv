@@ -11,22 +11,21 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
   input  logic [1:0]        priv,
   input  logic              sum, mxr,
   input  logic              is_x, is_ld, is_w, need_r,   // is_ld: load or LR; need_r: AMO too
-  input  logic              phys,                        // page-table read: phys_ppn, no lookup
-  input  logic [PPN_W-1:0]  phys_ppn,
   output logic              ok,                          // translation present and access allowed
   output logic              hit, pf, af,
+  output logic              wok,                         // a store would be allowed too
   output logic [PPN_W-1:0]  ppn,
-  input  logic              drop,                        // forget the matching entry (page fault)
+  input  logic              drop,                        // forget the entry that matched in the last cycle (page fault)
   input  logic              fill,
   input  tlb_entry_t        fe
 );
   localparam int LW = $clog2(N);
   tlb_entry_t   e [N];
-  logic [N-1:0] v, cand, m, okv, pfv, afv, ovl;
+  logic [N-1:0] v, cand, m, m_q, wokv, okv, pfv, afv, ovl;
   logic [LW-1:0] rr, slot;
 
   always_comb for (int i = 0; i < N; i++) begin
-    m[i]   = cand[i] && !phys &&
+    m[i]   = cand[i] &&
              (e[i].vpn[26:18] == vpn[26:18]) &&
              (e[i].lvl == 2'd2 || e[i].vpn[17:9] == vpn[17:9]) &&
              (e[i].lvl != 2'd0 || e[i].vpn[8:0] == vpn[8:0]);
@@ -35,15 +34,17 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
              (is_x && !e[i].x) || (is_w && !e[i].w) || (is_ld && !(e[i].r || (mxr && e[i].x))));
     afv[i] = e[i].pa_bad || (|({is_x, is_w, need_r} & ~(priv == M_M ? e[i].pm : e[i].ps)));
     okv[i] = m[i] && !pfv[i] && !afv[i];
+    wokv[i] = okv[i] && (e[i].bare || (e[i].w && e[i].d)) && (priv == M_M ? e[i].pm[1] : e[i].ps[1]);
   end
   assign hit = |m;
   assign pf  = |(m & pfv);
   assign af  = |(m & ~pfv & afv);
-  assign ok  = phys || (|okv);
+  assign ok  = |okv;
+  assign wok = |wokv;
 
   logic [PPN_W-1:0] o; logic m1, m2;
   always_comb begin
-    o = phys ? phys_ppn : '0; m1 = 1'b0; m2 = 1'b0;
+    o = '0; m1 = 1'b0; m2 = 1'b0;
     for (int i = 0; i < N; i++) begin
       o  |= {PPN_W{m[i]}} & e[i].ppn;
       m1 |= m[i] && (e[i].lvl != 2'd0);
@@ -64,7 +65,8 @@ module af2_mem_tlb import af2_mem_pkg::*; #(parameter int N = 8) (
   always_ff @(posedge clk) begin
     // entries that can match in the next cycle: valid, same mode, same ASID
     for (int i = 0; i < N; i++) cand[i] <= v[i] && (e[i].bare == bare_n) && (bare_n || e[i].g || (e[i].asid == asid));
-    if (drop) v <= v & ~m;
+    m_q <= m;
+    if (drop) v <= v & ~m_q;
     if (fill) begin
       v       <= v & ~ovl;
       v[slot] <= 1'b1;
