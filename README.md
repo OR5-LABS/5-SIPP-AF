@@ -15,7 +15,7 @@
 A 64-bit RISC-V application core in SystemVerilog: RV64GC, five stages in order, machine, supervisor and user mode, Sv39,
 L1 caches. It boots Linux on a Digilent Arty A7-100T at 70 MHz with the board's DDR3.
 
-This README describes version 2 (`rtl/v2`). The earlier core is still in `rtl/core` and `rtl/soc`; see [The earlier core](#the-earlier-core).
+The RTL is in `rtl/v2`: it is the second version, written new. For the first one see [The earlier core](#the-earlier-core).
 
 ## Results
 
@@ -101,10 +101,10 @@ python3 fpga/arty_linux/load.py /dev/ttyUSB1 build/fw/fw.bin       # then progra
 
 ## The earlier core
 
-`rtl/core`, `rtl/soc`, `shared`, `tb`, `programs` and the `run_*.sh` scripts belong to the first version of 5-SIPP-AF. It is not maintained and
-not recommended: among other faults it computes wrong single-precision results near zero, its caches were never connected, and its random
-number generator is predictable. [docs/old-core](docs/old-core) keeps its documents, with a list of statements that turned out to be wrong.
-It also has parts that v2 does not have: two cores with coherent memory, and Keccak and NTT accelerators.
+The first version of 5-SIPP-AF is no longer in this branch; its last state here is commit `00f6ede`. It is not recommended: among other
+faults it computes wrong single-precision results near zero, its caches were never connected, and its random number generator is predictable.
+[docs/old-core](docs/old-core) keeps its documents, with a list of statements that turned out to be wrong. It had parts that v2 does not
+have: a two-core configuration, and Keccak and NTT accelerators.
 
 ## License
 
