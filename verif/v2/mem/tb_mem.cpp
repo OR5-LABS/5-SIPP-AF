@@ -261,7 +261,7 @@ int main(int argc,char **argv){
       if(t->dm_valid && cand.size()>1){                         // take the permitted result that was seen, else keep the first
         auto fits=[&](const Tr&c){ bool u=!c.fault && c.pa<RAM; int f=c.fault; if(!f && u && (d.op>=2 || (c.pa&(n-1)))) f=2,u=false; if(!f && !ref.p(c.pa)) f=2; return f==(int)t->dm_fault && u==!devlog_.empty(); };
         if(!fits(r)) for(auto &c:cand) if(fits(c)){ r=c; cov["d_global_entry_of_other_space"]++; break; } }
-      bool kill = !upd && pc(d_first?p_kill:(p_kill+9)/10) && (d_first || !unc);
+      bool kill = !upd && pc((d_first||t->dm_valid)?p_kill:(p_kill+9)/10) && (d_first || !unc);
       if(t->dm_valid && !kill){
         int xf=r.fault; const char *why=r.why;
         if(!xf && r.pa<RAM && (d.op>=2 || (r.pa&(n-1)))) xf=2,why="pma_uncached";
@@ -293,7 +293,7 @@ int main(int argc,char **argv){
       } else {
         if(t->dm_valid) cov["kill_with_valid"]++;
         if(kill){ t->dm_kill=1; n_kill++; can=t->dm_valid; d_out=false; stall=0;
-          if(st==4||st==5||st==6) cov["kill_during_refill"]++; else if(R(u_d__DOT__q_walk)) cov["kill_during_walk"]++; else if(st==7) cov["kill_atomic_last_cycle"]++;
+          if(st==4||st==5||st==6) cov["kill_during_refill"]++; else if(R(u_d__DOT__q_walk)) cov["kill_during_walk"]++; else if(st==7) cov["kill_atomic_last_cycle"]++; else if(st==10) cov["kill_crossing_store_last_cycle"]++; else if(st==2) cov["kill_in_check_cycle"]++;
           if(unc) cov["kill_uncached"]++; }
         else if(++stall>5000) fail("data port hangs, state "+std::to_string(st)+" walker "+std::to_string(wst));
       }
