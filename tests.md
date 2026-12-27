@@ -1,11 +1,11 @@
 # 5-SIPP-AF v2: tests
 
-What was run, on which version, with which result, and what was not run. Version: commit `b9d7e1f` of `rtl/v2`, **candidate, long runs still
-going**: the full random test of the memory system alone is not finished. A line that names another commit was run on that one.
+What was run, on which version, with which result, and what was not run. Version: commit `b9d7e1f` of `rtl/v2`. A line that names another
+commit was run on that one.
 
 ## On the board (Arty A7-100T, 70.18 MHz, DDR3)
 
-Logs: `fpga/arty_linux/results/b9d7e1f_70MHz`.
+Logs: `fpga/arty_linux/results/b9d7e1f_70MHz`. The same steps also pass at 74.77 MHz (`b9d7e1f_75MHz`), where timing has only 0.01 ns to spare.
 
 | Test | Result |
 | :--- | :--- |
@@ -27,7 +27,8 @@ Log: `verif/results/final_round_b9d7e1f.txt`.
 | The same with interrupts injected at random times | 200 programs, 4,000,000 instructions, 21,251 interrupts, no difference |
 | Core without FPU, MMU and caches: random lockstep with our own model, interrupts, faults, random waits, `verif/lockstep` | 6,000,000 instructions, 37,408 interrupts, no difference |
 | Directed privilege test, `verif/top/priv.sh` | pass, on Spike as well |
-| Memory system alone: random traffic against a reference model and injected faults, `verif/v2/mem` | **running** |
+| Memory system alone: random traffic against a reference model, `verif/v2/mem` (`4e6a5d2`, same memory sources; `verif/results/mem_4e6a5d2_full.txt`) | 200 of 200 runs pass, 40,091,380 cycles |
+| The same with 61 faults put into copies of the memory system, one at a time | all 61 found; 3 of them only after the bench was extended |
 | FPU alone, Berkeley TestFloat, full level 1, `verif/v2/fpu` (`ef2f562`, same FPU sources; `verif/results/fpu_testfloat_level1_ef2f562.txt`) | 247,530,864 vectors, 0 failures |
 
 The failure in riscv-tests is `rv64ui-ma_data`: it needs accesses that cross a 64-byte line, which trap by design; OpenSBI emulates them.

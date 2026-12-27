@@ -19,8 +19,7 @@ This README describes version 2 (`rtl/v2`). The earlier core is still in `rtl/co
 
 ## Results
 
-> Commit `b9d7e1f`: **candidate, long runs still going.** Every test of the core and of the whole design has passed; the full random test of the
-> memory system alone is not finished.
+Version: commit `b9d7e1f` of `rtl/v2`. It has passed the complete test round described in [tests.md](tests.md).
 
 All figures are measured on a Digilent Arty A7-100T (xc7a100t-1) at 70.18 MHz, code and data in DDR3, 16 KB instruction cache and 16 KB
 data cache, GCC 14.2.0. Console logs: [fpga/arty_linux/results/b9d7e1f_70MHz](fpga/arty_linux/results/b9d7e1f_70MHz).
@@ -40,7 +39,8 @@ For comparison, published figures of SHAKTI C-class: CoreMark/MHz 2.84 (rv64imac
 | of these: caches, TLBs, page-table walker, PMP | 3,827 | 0 | 8 / 8 |
 | Whole Linux system with DDR3 controller, timing met with 0.48 ns to spare | 23,047 | 21 | 12 / 8 |
 
-A build for 74.77 MHz also meets timing, with 0.01 ns to spare; it has not run on the board yet.
+A build for 74.77 MHz also meets timing, with only 0.01 ns to spare, and passes the same round on the board
+([logs](fpga/arty_linux/results/b9d7e1f_75MHz)). 70.18 MHz is the recommended clock.
 
 Linux 6.12.123 with OpenSBI 1.6 boots to user space. Its first process checks fork, page faults, copy on write, floating-point state across
 context switches, signals, timers, misaligned accesses and memory: 0 checks failed, on the board and in simulation.
