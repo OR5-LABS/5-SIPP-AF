@@ -73,9 +73,20 @@ context switches, signals, timers, misaligned accesses and memory: 0 checks fail
 
 ## Verification
 
-RISC-V Architectural Certification Tests: 579 of 579 pass. riscv-tests: 134 of 135; the one failure needs accesses that cross a cache line, which
-trap by design. 8 million random instructions, with 21,251 interrupts injected in half of the 400 programs, equal to Spike.
-Details, commands and open points: [tests.md](tests.md).
+RTL commit `b9d7e1f`. All tests are simulations except the last line.
+
+| Test | Result |
+| :--- | :--- |
+| RISC-V certification tests (`riscv-arch-test`, expected results from the Sail model) | **579 of 579** |
+| Random programs compared with Spike, whole design | 8,000,000 instructions in 400 programs, half of them with interrupts (21,251 taken), no difference |
+| Random programs in lockstep with an instruction-set model, core alone | 6,000,000 instructions, 37,408 interrupts, 0 mismatches |
+| Upstream `riscv-tests` | 134 of 135; the one failure needs accesses that cross a cache line, which trap by design |
+| Memory system alone, random traffic against a reference model | 200 of 200 runs of 200,000 cycles |
+| Faults put into the memory system on purpose | 61 of 61 found |
+| FPU, TestFloat level 1, all rounding modes | 247,530,864 vectors, 0 failures |
+| Arty A7-100T, 70.18 and 74.77 MHz | Linux boots with 0 checks failed; CoreMark and Dhrystone validated |
+
+Not covered: formal checks, bus errors on write-backs, other bus masters. Details, commands and open points: [tests.md](tests.md).
 
 ## Using it
 
