@@ -13,32 +13,34 @@
 </div>
 
 A 64-bit RISC-V application core in SystemVerilog: RV64GC, five stages in order, machine, supervisor and user mode, Sv39,
-L1 caches. It boots Linux on a Digilent Arty A7-100T at 50 MHz with the board's DDR3.
+L1 caches. It boots Linux on a Digilent Arty A7-100T at 70 MHz with the board's DDR3.
 
 This README describes version 2 (`rtl/v2`). The earlier core is still in `rtl/core` and `rtl/soc`; see [The earlier core](#the-earlier-core).
 
 ## Results
 
-All figures are measured. Unless stated otherwise: commit `e01d000` of `rtl/v2`, Arty A7-100T (xc7a100t-1), 50 MHz, code and data
-in DDR3, 16 KB instruction cache and 16 KB data cache, GCC 14.2.0. Console logs: [fpga/arty_linux/results](fpga/arty_linux/results).
+> Commit `b9d7e1f`: **candidate, long runs still going.** Every test of the core and of the whole design has passed; the full random test of the
+> memory system alone is not finished.
+
+All figures are measured on a Digilent Arty A7-100T (xc7a100t-1) at 70.18 MHz, code and data in DDR3, 16 KB instruction cache and 16 KB
+data cache, GCC 14.2.0. Console logs: [fpga/arty_linux/results/b9d7e1f_70MHz](fpga/arty_linux/results/b9d7e1f_70MHz).
 
 | | rv64ima | rv64imac |
 | :--- | ---: | ---: |
-| CoreMark/MHz (2,500 iterations, 17 and 16 s) | 2.954 | 2.909 |
-| DMIPS/MHz (Dhrystone 2.1, no inlining, 2,000,000 runs) | 1.812 | 1.756 |
+| CoreMark/MHz (2,500 iterations, 12 s) | 2.953 | 2.909 |
+| DMIPS/MHz (Dhrystone 2.1, no inlining, 3,000,000 runs) | 1.812 | 1.756 |
 
 For comparison, published figures of SHAKTI C-class: CoreMark/MHz 2.84 (rv64imac) to 2.90 or 2.91 (rv64ima), DMIPS/MHz 1.68 to
 1.72. Those are its authors' numbers; we did not run that core. Compiler and memory system differ between the two.
 
-| Implementation, Vivado 2023.2 | LUT | DSP | Block RAM (36 Kb / 18 Kb) | Clock |
-| :--- | ---: | ---: | ---: | :--- |
-| Core with FPU, MMU, PMP and caches (`af2_top`) | 17,088 | 21 | 8 / 8 | |
-| of these: FPU | 5,127 | 9 | 0 | |
-| of these: caches, TLBs, page-table walker, PMP | 4,007 | 0 | 8 / 8 | |
-| Whole Linux system with DDR3 controller | 23,174 | 21 | 12 / 8 | 50 MHz, met with 1.16 ns to spare |
+| Implementation, Vivado 2023.2, place and route for 70.18 MHz | LUT | DSP | Block RAM (36 Kb / 18 Kb) |
+| :--- | ---: | ---: | ---: |
+| Core with FPU, MMU, PMP and caches (`af2_top`) | 16,933 | 21 | 8 / 8 |
+| of these: FPU | 5,067 | 9 | 0 |
+| of these: caches, TLBs, page-table walker, PMP | 3,827 | 0 | 8 / 8 |
+| Whole Linux system with DDR3 controller, timing met with 0.48 ns to spare | 23,047 | 21 | 12 / 8 |
 
-The highest clock is not final. A quick place and route of a newer version of the core with block RAM reached 76.3 MHz; that version
-has not passed the full tests and has not run on a board.
+A build for 74.77 MHz also meets timing, with 0.01 ns to spare; it has not run on the board yet.
 
 Linux 6.12.123 with OpenSBI 1.6 boots to user space. Its first process checks fork, page faults, copy on write, floating-point state across
 context switches, signals, timers, misaligned accesses and memory: 0 checks failed, on the board and in simulation.
@@ -71,7 +73,8 @@ context switches, signals, timers, misaligned accesses and memory: 0 checks fail
 
 ## Verification
 
-RISC-V Architectural Certification Tests: 572 of 579 pass on `e01d000`; the fixes for the failures are pending. riscv-tests: 134 of 135.
+RISC-V Architectural Certification Tests: 579 of 579 pass. riscv-tests: 134 of 135; the one failure needs accesses that cross a cache line, which
+trap by design. 8 million random instructions, with 21,251 interrupts injected in half of the 400 programs, equal to Spike.
 Details, commands and open points: [tests.md](tests.md).
 
 ## Using it
@@ -90,9 +93,9 @@ Linux on the board, with Vivado 2023.2, a riscv64-linux-gnu GCC, and the sources
 
 ```bash
 bash fpga/arty_linux/rtl/mkrom.sh bootrom.mem
-vivado -mode batch -source fpga/arty_linux/build.tcl -tclargs $PWD build/arty $PWD/bootrom.mem
+vivado -mode batch -source fpga/arty_linux/build.tcl -tclargs $PWD $PWD/build/arty $PWD/bootrom.mem 14.25 70175439
 bash sw/linux/build_kernel.sh <linux source> build/kernel
-bash sw/linux/build_fw.sh <opensbi source> build/kernel/k/arch/riscv/boot/Image build/fw
+CLK_HZ=70175439 bash sw/linux/build_fw.sh <opensbi source> build/kernel/k/arch/riscv/boot/Image build/fw
 python3 fpga/arty_linux/load.py /dev/ttyUSB1 build/fw/fw.bin       # then program build/arty/arty_linux.bit; loading takes about 35 s
 ```
 
