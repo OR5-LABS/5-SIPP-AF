@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+# mutate.py <rtl dir> <work dir> [seeds] [cycles] [first] [last] : bug injection. One fault at a time goes
+# into a copy of the RTL; the random test must fail. Prints one line per fault; exit 1 if one is not found.
+import subprocess, sys, os, shutil
+rtl, work = sys.argv[1:3]; seeds = int((sys.argv[3:] or [40])[0]); cyc = (sys.argv[4:] or ['200000'])[0]
+lo = int((sys.argv[5:] or [0])[0]); hi = int((sys.argv[6:] or [999])[0])
+D, I, T, W, P, TOP = ['af2_mem_%s.sv' % x for x in ('dcache', 'icache', 'tlb', 'walker', 'pmp', 'top')]
+M = [  # name, file, text (must occur once), replacement
+ ('no forwarding from the store buffer', D, "wire       f0    = s0_v &&", "wire       f0    = 1'b0 &&"),
+ ('no forwarding from the write of the last cycle', D, "wire       f1    = s1_v &&", "wire       f1    = 1'b0 &&"),
+ ('store forwarding ignores the way', D, "(s0.a == ra_q) && (|(s0.way & rsel))", "(s0.a == ra_q)"),
+ ('killed store is written', D, "s0_v <= fast && !dm_kill && q_op == OP_STORE", "s0_v <= fast && q_op == OP_STORE"),
+ ('killed atomic is written', D, "        if (!dm_kill) begin\n          s0_v <= (q_op == OP_AMO)", "        if (1'b1) begin\n          s0_v <= (q_op == OP_AMO)"),
+ ('killed crossing store is written', D, "s0_v <= !dm_kill; m_be", "s0_v <= 1'b1; m_be"),
+ ('kill does not cancel the reply of a miss', D, "if (dm_kill) ret_v <= 1'b0;", ""),
+ ('stores do not set the dirty bit', D, "dirty_we  = (s0_v && s0_st) || ", "dirty_we  = "),
+ ('dirty bit kept after FENCE.I only', D, "|| (st == SW_E);\n", ";\n"),
+ ('victim not written back', D, "(|(dirty & sel_q)) ? COPY : REFILL", "REFILL"),
+ ('miss does not wait for the last write-back', D, "if (!wbusy) begin ar_v <= 1'b1; ar_line", "if (1'b1) begin ar_v <= 1'b1; ar_line"),
+ ('SC ignores the reservation address', D, "rs_v && (rs_a == m_pa[PA_W-1:6])", "rs_v"),
+ ('SC keeps the reservation', D, "if (q_op == OP_SC) rs_v <= 1'b0;", ""),
+ ('killed LR sets the reservation', D, "if (fast && !dm_kill && q_op == OP_LR)", "if (fast && q_op == OP_LR)"),
+ ('refill error ignored', D, "tag_wd = {rl && !rerr,", "tag_wd = {rl,"),
+ ('uncached atomics allowed', D, "(!main && (q_at || q_mis))", "(!main && q_mis)"),
+ ('minu and maxu compare signed', D, "(q_amo[3] ? a_y[63] : a_x[63])", "a_x[63]"),
+ ('FENCE.I cleans only 63 sets', D, "st <= SW_A; if (&m_idx) cnt", "st <= SW_A; if (m_idx == 6'd62) cnt"),
+ ('AMO does not need read permission of the PMP', D, ".need_r(q_ld || q_op == OP_AMO)", ".need_r(q_ld)"),
+ ('sign bit not checked', D, "q_trans ? (q_sign != q_va[38]) : q_sign", "1'b0"),
+ ('TLB ignores the ASID', T, "(bare || asid_ok[i])", "1'b1"),
+ ('TLB entry valid for bare and translated', T, "(e[i].bare == bare) && ", ""),
+ ('S-mode executes user pages when SUM is set', T, "(is_x || !sum)", "!sum"),
+ ('MXR ignored', T, "(mxr && e[i].x)", "1'b0"),
+ ('A bit ignored', T, "(!e[i].a || (is_w", "((is_w"),
+ ('D bit ignored', T, "(is_w && !e[i].d)", "1'b0"),
+ ('2 MB page part of a 1 GB page lost', T, "vpn[17:9] & {9{m2}}", "9'd0"),
+ ('SFENCE.VMA and PMP writes do not flush', T, "if (rst || flush) v <= '0;", "if (rst) v <= '0;"),
+ ('overlapping entries stay', T, "v             <= v & ~ovl;", ""),
+ ('walk not stale after a flush', W, "if (flush) stale <= 1'b1;", ""),
+ ('page-table read without PMP check', W, "if (!p_s[0]) begin", "if (1'b0) begin"),
+ ('misaligned superpage accepted', W, "(leaf && misal)", "1'b0"),
+ ('reserved PTE bits accepted', W, "|| (|pte[63:54])", ""),
+ ('superpage not split at a PMP border', W, "if (p_uni) s <= FILL;", "if (1'b1) s <= FILL;"),
+ ('bus error in a walk ignored', W, "if (rd_err) begin", "if (1'b0) begin"),
+ ('abandoned walk reports its fault', W, "done_i <= !who_d && !gone; done_d <= who_d && !gone;", "done_i <= !who_d; done_d <= who_d;"),
+ ('PA above 32 bits accepted', W, "fe.pa_bad <= |ppn[43:PPN_W];", "fe.pa_bad <= 1'b0;"),
+ ('PMP lock ignored for M-mode', P, "pm <= c[3] ? c[2:0] : 3'b111;", "pm <= 3'b111;"),
+ ('PMP TOR lower bound ignored', P, "sat(prv);", "'0;"),
+ ('PMP last entry skipped', P, "act  <= on[ix] && ", "act  <= on[ix] && !(&ix) && "),
+ ('I-cache not emptied by FENCE.I', TOP, "assign inv_req   = clean_done;\n", "assign inv_req   = clean_done;\n  // inv\n"),
+ ('I-cache refill replay without forwarding', I, "wire         fw   = fw_v &&", "wire         fw   = 1'b0 &&"),
+ ('fetch result not dropped by a redirect', I, "wire   own      = m_own && !drop;", "wire   own      = m_own;"),
+ ('early instruction word from the wrong half', I, "hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; m_own", "hold <= r_d[31:0]; q_v <= 1'b0; m_own"),
+]
+# replacement that needs two places: INIT does not clear the tags unless in reset
+X = {'I-cache not emptied by FENCE.I': (I, "(st == INIT)),\n", "((st == INIT) && !inv_run)),\n")}
+here = os.path.dirname(os.path.abspath(__file__)); missed = 0; n = 0
+for k, (name, f, a, b) in enumerate(M):
+    if not lo <= k <= hi: continue
+    d = '%s/m' % work; shutil.rmtree(d, ignore_errors=True); os.makedirs(d); r = d + '/rtl'; shutil.copytree(rtl, r)
+    for (ff, aa, bb) in [(f, a, b)] + ([X[name]] if name in X else []):
+        s = open(r + '/' + ff).read(); assert s.count(aa) == 1, (name, s.count(aa)); open(r + '/' + ff, 'w').write(s.replace(aa, bb))
+    subprocess.run(['bash', here + '/build.sh', r, d + '/b'], check=True)
+    res = 'NOT FOUND'
+    for sd in range(1, seeds + 1):
+        o = subprocess.run([d + '/b/tb_mem', str(sd), cyc], capture_output=True, text=True).stdout
+        if 'PASS' not in o: res = 'found by seed %d: %s' % (sd, (o.splitlines() or ['crash'])[0][:90]); break
+    n += 1; missed += res == 'NOT FOUND'; print('%2d %-50s %s' % (k, name, res), flush=True)
+print('faults injected %d, found %d' % (n, n - missed)); sys.exit(missed != 0)

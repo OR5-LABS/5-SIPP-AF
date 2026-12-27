@@ -24,7 +24,8 @@ static bool pc(int p){ return rn(1000) < (u32)p; }          // probability in 1/
 
 static Vaf2_mem_top *t; static u64 cyc; static bool verbose;
 static std::map<std::string,u64> cov;
-[[noreturn]] static void fail(const std::string &m){ printf("FAIL cycle %lu: %s\n", cyc, m.c_str()); exit(1); }
+static void context();
+[[noreturn]] static void fail(const std::string &m){ printf("FAIL cycle %lu: %s\n", cyc, m.c_str()); context(); exit(1); }
 static std::string hx(u64 v){ char b[32]; snprintf(b,32,"%lx",v); return b; }
 
 // ---- memory map --------------------------------------------------------------------------------
@@ -213,6 +214,28 @@ static u64 amo(int f,int sz,u64 m,u64 r){ if(sz==2){ m=sx32(m); r=sx32(r); } u64
     case 24: v= sz==2 ? ((u32)m<(u32)r?m:r) : (m<r?m:r); break; default: v= sz==2 ? ((u32)m>(u32)r?m:r) : (m>r?m:r); }
   return v; }
 
+// Permitted results of one access. The first is a walk of the current tables. Others exist in two cases:
+//  - a global page: a translation cached through another address space that was in use since the last
+//    flush may serve every ASID (privileged specification, G bit), even if PMP now denies this space's walk;
+//  - fetches between a page-table write and the SFENCE.VMA that follows: the old entry may still be used.
+static int used; static std::vector<std::pair<u64,u64>> oldpte;
+static std::vector<Tr> results(u64 va,bool sign,int prv,int kind,bool am){
+  std::vector<Tr> v; v.push_back(xlate(va,sign,prv,kind,am));
+  auto add_old=[&]{ if(oldpte.empty()) return; std::vector<u64> now; for(auto &o:oldpte){ now.push_back(ref.rd(o.first,8)); for(int i=0;i<8;i++) *ref.p(o.first+i)=o.second>>(8*i); }
+    v.push_back(xlate(va,sign,prv,kind,am)); for(size_t k=0;k<now.size();k++) for(int i=0;i<8;i++) *ref.p(oldpte[k].first+i)=now[k]>>(8*i); };
+  add_old();
+  if((satp>>60)==8 && prv!=3) for(auto &e:ents) if(e.glob && (va>>(12+9*e.lvl))==(e.va>>(12+9*e.lvl))){ u64 s0=satp;
+    for(int a=0;a<3;a++) if(used>>a&1){ satp=(8ULL<<60)|(root[a]>>12); if((s0^satp)<<20){ v.push_back(xlate(va,sign,prv,kind,am)); add_old(); } } satp=s0; break; }
+  return v; }
+
+static u64 last_pmp, last_satp, last_sf;
+static void context(){                                          // what is needed to judge a failure
+  printf("  satp %lx ipriv %d dpriv %d sum %d mxr %d; last pmp write %lu, satp write %lu, sfence %lu\n",satp,ipriv,dpriv,sum_,mxr_,last_pmp,last_satp,last_sf);
+  for(int i=0;i<8;i++) printf("  pmp%d cfg %02x addr %lx (byte %lx)\n",i,pmp.cfg[i],pmp.addr[i],pmp.addr[i]<<2);
+  for(int d=0;d<2;d++){ u64 va = d?(R(u_d__DOT__q_va)):((u64)R(u_i__DOT__q_va)<<2);
+    for(auto &e:ents) if((va>>(12+9*e.lvl))==(e.va>>(12+9*e.lvl))){ printf("  %s va %lx: entry lvl %d global %d\n",d?"D":"I",va,e.lvl,e.glob);
+      u64 s0=satp; for(int a=0;a<3;a++){ satp=(8ULL<<60)|(root[a]>>12); Tr r=xlate(va,va>>38&1,d?dpriv:ipriv,d?1:4,false); printf("    space %d root %lx leaf pte @%lx = %lx: model fault %d (%s)\n",a,root[a],e.pte[a],ref.rd(e.pte[a],8),r.fault,r.why); } satp=s0; } } }
+
 int main(int argc,char **argv){
   u64 seed = argc>1?strtoull(argv[1],0,0):1, maxc = argc>2?strtoull(argv[2],0,0):200000; verbose = argc>3;
   rs=seed*0x9E3779B97F4A7C15ULL+1; for(int i=0;i<10;i++) rnd64();
@@ -222,7 +245,7 @@ int main(int argc,char **argv){
   t->rst=1; t->clk=0; for(int i=0;i<4;i++){ t->clk=0; t->eval(); t->clk=1; t->eval(); }
   t->rst=0;
   bool d_out=false, d_first=false, i_out=false, i_chk=false; Op d{}; u64 iva=0; bool isg=false; u32 ihold=0; int ihf=0;
-  u64 n_load=0,n_store=0,n_amo=0,n_lr=0,n_sc=0,n_fetch=0,n_kill=0,n_redir=0,n_state=0,n_fault=0,n_iflt=0, n_unchecked=0;
+  u64 n_load=0,n_store=0,n_amo=0,n_lr=0,n_sc=0,n_fetch=0,n_kill=0,n_redir=0,n_state=0,n_fault=0,n_iflt=0, n_window=0;
   int cm=0; bool cm_f=false, window=false, finish=false; u64 d_start=0, stall=0, istall=0; std::deque<int> prevop; Op last{}; u64 last_done=0;
   std::vector<std::pair<u64,u64>> ptw;                          // page-table writes to do, then SFENCE.VMA
   int save_dp=3; bool upd=false; int p_req=900,p_ireq=900,p_kill=30,p_red=40;
@@ -234,12 +257,15 @@ int main(int argc,char **argv){
     // ---- data port: results ----
     bool can=!d_out; auto st=R(u_d__DOT__st); auto wst=R(u_w__DOT__s);
     if(d_out){
-      Tr r=xlate(d.va,d.sign,dpriv,kindof(d),d.op==4); bool unc=!r.fault && r.pa<RAM; int n=1<<d.size, lane=d.va&7;
+      int n=1<<d.size, lane=d.va&7; auto cand=results(d.va,d.sign,dpriv,kindof(d),d.op==4); Tr r=cand[0]; bool unc=false; for(auto &c:cand) unc|=!c.fault && c.pa<RAM;
+      if(t->dm_valid && cand.size()>1){                         // take the permitted result that was seen, else keep the first
+        auto fits=[&](const Tr&c){ bool u=!c.fault && c.pa<RAM; int f=c.fault; if(!f && u && (d.op>=2 || (c.pa&(n-1)))) f=2,u=false; if(!f && !ref.p(c.pa)) f=2; return f==(int)t->dm_fault && u==!devlog_.empty(); };
+        if(!fits(r)) for(auto &c:cand) if(fits(c)){ r=c; cov["d_global_entry_of_other_space"]++; break; } }
       bool kill = !upd && pc(d_first?p_kill:(p_kill+9)/10) && (d_first || !unc);
       if(t->dm_valid && !kill){
         int xf=r.fault; const char *why=r.why;
-        if(!xf && unc && (d.op>=2 || (r.pa&(n-1)))) xf=2,why="pma_uncached";
-        bool dev=!xf && unc;
+        if(!xf && r.pa<RAM && (d.op>=2 || (r.pa&(n-1)))) xf=2,why="pma_uncached";
+        bool dev=!xf && r.pa<RAM;
         if(!xf && !ref.p(r.pa)) xf=2,why="bus_error";
         if(dev){ if(devlog_.size()!=1) fail("uncached access reached the bus "+std::to_string(devlog_.size())+" times, pa "+hx(r.pa)); Dev e=devlog_.front(); devlog_.pop_front();
           if(e.a!=r.pa || e.size!=d.size || e.wr!=(d.op==1)) fail("uncached access: wrong bus request");
@@ -278,19 +304,22 @@ int main(int argc,char **argv){
     // ---- instruction port: results ----
     if(i_out && t->if_valid){
       if(!i_chk){ i_chk=true; istall=0; ihold=t->if_rdata; ihf=t->if_fault;
-        if(window) n_unchecked++; else {
-          Tr r=xlate(iva,isg,ipriv,4,false); int xf=r.fault; const char *why=r.why; if(!xf && !ref.p(r.pa&~3ULL)) xf=2,why="bus_error";
-          if((int)t->if_fault!=xf) fail("if_fault "+std::to_string(t->if_fault)+" expected "+std::to_string(xf)+" ("+why+") va "+hx(iva)+" pa "+hx(r.pa));
-          if(xf){ n_iflt++; cov[std::string("i_fault_")+why]++; } else { u64 w=r.pa>>2; u32 c=ref.rd(w<<2,4); bool ok=t->if_rdata==c; auto h=hist.find(w);
-            if(!ok && h!=hist.end()) for(u32 v:h->second) if(v==t->if_rdata){ ok=true; cov["fetch_old_before_fence_i"]++; break; }
-            if(!ok) fail("fetch data "+hx(t->if_rdata)+" expected "+hx(c)+" va "+hx(iva)+" pa "+hx(r.pa)); if(r.lvl>0) cov["i_superpage"]++; n_fetch++; } } }
+        if(window) n_window++;
+        auto cand=results(iva,isg,ipriv,4,false); int seen=-1; std::string msg;
+        for(size_t k=0;k<cand.size() && seen<0;k++){ Tr r=cand[k]; int xf=r.fault; const char *why=r.why; if(!xf && !ref.p(r.pa&~3ULL)) xf=2,why="bus_error";
+          bool ok=(int)t->if_fault==xf, oldv=false; u32 c=0; u64 w=r.pa>>2;
+          if(ok && !xf){ c=ref.rd(w<<2,4); ok=t->if_rdata==c; auto h=hist.find(w); if(!ok && h!=hist.end()) for(u32 v:h->second) if(v==t->if_rdata){ ok=oldv=true; break; } }
+          if(!ok){ if(k==0) msg="if_fault "+std::to_string(t->if_fault)+" expected "+std::to_string(xf)+" ("+why+") data "+hx(t->if_rdata)+" expected "+hx(c)+" va "+hx(iva)+" pa "+hx(r.pa); continue; }
+          seen=k; if(k) cov[window?"i_other_result_in_window":"i_global_entry_of_other_space"]++; if(oldv) cov["fetch_old_before_fence_i"]++;
+          if(xf){ n_iflt++; cov[std::string("i_fault_")+why]++; } else { if(r.lvl>0) cov["i_superpage"]++; n_fetch++; } }
+        if(seen<0) fail("fetch: "+msg); }
       else { if(t->if_rdata!=ihold && !ihf) fail("if_rdata not held"); if((int)t->if_fault!=ihf) fail("if_fault not held"); cov["fetch_held"]++; }
     } else if(i_out){ if(i_chk) fail("if_valid not held"); if(++istall>5000) fail("instruction port hangs"); }
     else if(t->if_valid) fail("if_valid without an access");
 
     // ---- state changes: only with an idle data port ----
     bool redirect=false;
-    if(cm==1 && t->cm_done){ cm=0; window=false; redirect=true; if(cm_f){ hist.clear(); cov["fence_i"]++; if(finish) break; } else cov["sfence_vma"]++; stall=0; }
+    if(cm==1 && t->cm_done){ cm=0; window=false; oldpte.clear(); if(t->rootp->cm_sfence) used=0; redirect=true; if(cm_f){ hist.clear(); cov["fence_i"]++; if(finish) break; } else cov["sfence_vma"]++; stall=0; last_sf=cyc; }
     else if(cm==1 && ++stall>20000) fail("cm_done missing");
     bool quiet=!d_out && can && cm==0 && !t->dm_kill;
     if(cyc>=maxc && quiet && !upd && ptw.empty()){ finish=true; cm=1; cm_f=true; window=true; t->cm_req=1; t->cm_fencei=1; t->cm_sfence=0; can=false; }
@@ -299,11 +328,13 @@ int main(int argc,char **argv){
       if(k<20){ cm=1; cm_f=true; window=true; t->cm_req=1; t->cm_fencei=1; t->cm_sfence=rn(2); can=false; if(wst) cov["cm_during_walk"]++; }
       else if(k<26){ cm=1; cm_f=false; t->cm_req=1; t->cm_fencei=0; t->cm_sfence=1; can=false; if(wst) cov["cm_during_walk"]++; }
       else if(k<45){ upd=true; window=true; save_dp=dpriv; dpriv=3; Ent &e=ents[rn(ents.size())]; if(e.glob){ u64 v=rnd_pte(e.lvl,true); for(int i=0;i<3;i++) ptw.push_back({e.pte[i],v}); } else ptw.push_back({e.pte[rn(3)],rnd_pte(e.lvl,false)});
-        for(auto &w:ptw) if(xlate(w.first,false,3,2,false).fault){ ptw.clear(); break; } todo.clear(); }
-      else if(k<70){ int a=rn(3); u64 old=satp; satp = pc(150)?((u64)rn(65536)<<44):(8ULL<<60)|((u64)(a*0x1235+1)<<44)|(root[a]>>12); cov["satp_write"]++; if(wst) cov["satp_during_walk"]++; (void)old; redirect=true; todo.clear(); }
+        for(auto &w:ptw) if(xlate(w.first,false,3,2,false).fault){ ptw.clear(); break; } todo.clear();
+        for(auto &w:ptw) oldpte.push_back({w.first,ref.rd(w.first,8)}); }
+      else if(k<70){ int a=rn(3); u64 old=satp; satp = pc(150)?((u64)rn(65536)<<44):(8ULL<<60)|((u64)(a*0x1235+1)<<44)|(root[a]>>12); cov["satp_write"]++; last_satp=cyc; if(wst) cov["satp_during_walk"]++; (void)old; redirect=true; todo.clear(); }
       else if(k<90){ static const int pv[8]={0,0,0,1,1,1,1,3}; ipriv=pv[rn(8)]; dpriv=pc(800)?ipriv:pv[rn(8)]; sum_=rn(2); mxr_=rn(2); redirect=true; cov["priv_change"]++; todo.clear(); }
-      else { rnd_pmp(); t->pmp_upd=1; redirect=true; cov["pmp_write"]++; if(wst) cov["pmp_during_walk"]++; todo.clear(); } }
+      else { rnd_pmp(); t->pmp_upd=1; used=0; redirect=true; cov["pmp_write"]++; last_pmp=cyc; if(wst) cov["pmp_during_walk"]++; todo.clear(); } }
     if(cm) can=false;
+    if((satp>>60)==8) for(int a=0;a<3;a++) if((satp&0xFFFFFFFFFFFULL)==root[a]>>12) used|=1<<a;
     t->satp=satp; t->if_priv=ipriv; t->dm_priv=dpriv; t->sum=sum_; t->mxr=mxr_;
     for(int i=0;i<8;i++) ((u8*)&t->pmpcfg)[i]=pmp.cfg[i];
     { u32 *w=(u32*)&t->pmpaddr[0]; memset(w,0,56); for(int i=0;i<8;i++) for(int b=0;b<54;b++) if(pmp.addr[i]>>b&1) w[(i*54+b)>>5]|=1u<<((i*54+b)&31); }
@@ -335,8 +366,8 @@ int main(int argc,char **argv){
   }
   for(size_t i=0;i<RAMSZ;i++) if(ref.ram[i]!=bus.ram[i]) fail("final memory differs at "+hx(RAM+i));
   for(size_t i=0;i<DEVSZ;i++) if(ref.dev[i]!=bus.dev[i]) fail("final device memory differs at "+hx(DEV+i));
-  printf("PASS seed %lu cycles %lu load %lu store %lu amo %lu lr %lu sc %lu dfault %lu fetch %lu ifault %lu kill %lu redirect %lu state %lu unchecked %lu\n",
-         seed,cyc,n_load,n_store,n_amo,n_lr,n_sc,n_fault,n_fetch,n_iflt,n_kill,n_redir,n_state,n_unchecked);
+  printf("PASS seed %lu cycles %lu load %lu store %lu amo %lu lr %lu sc %lu dfault %lu fetch %lu ifault %lu kill %lu redirect %lu state %lu inwindow %lu\n",
+         seed,cyc,n_load,n_store,n_amo,n_lr,n_sc,n_fault,n_fetch,n_iflt,n_kill,n_redir,n_state,n_window);
   if(verbose) for(auto &e:ents) printf("ent %lx lvl %d g %d: %lx %lx %lx\n",e.va,e.lvl,e.glob,ref.rd(e.pte[0],8),ref.rd(e.pte[1],8),ref.rd(e.pte[2],8));
   if(verbose) printf("ents %zu\n", ents.size());
   for(auto &c:cov) printf("COV %s %lu\n", c.first.c_str(), c.second);
