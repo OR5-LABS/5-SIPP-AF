@@ -6,7 +6,11 @@
  */
 #include "dhry.h"
 #include <string.h>
+#ifdef AF2_LINUX_SOC
+#define REG_TX_BUSY (!(*(volatile uint32_t *)0x10000014 & 0x40))
+#else
 #define REG_TX_BUSY (*(volatile uint32_t *)0x10000004 & 1)
+#endif
 
 /* Record storage — kept in BSS so the linker puts them in DRAM on FPGA. */
 Rec_Type Rec_glob_1;
@@ -132,7 +136,12 @@ int main(void)
     dhr_printf("DMIPS/MHz        : %d.%c%c%c\n", (int)(m / 1000), '0' + m / 100 % 10, '0' + m / 10 % 10, '0' + m % 10);
 
     while (REG_TX_BUSY) {}
+#ifdef AF2_LINUX_SOC
+    while (!(*(volatile uint32_t *)0x10000014 & 0x40)) {}
+    *(volatile uint32_t *)0x00100000 = 0x5555;      /* power off */
+#else
     *(volatile uint32_t *)0x20000000 = ok ? 0 : 1;
+#endif
     while (1) ; /* halt */
     return 0;
 }

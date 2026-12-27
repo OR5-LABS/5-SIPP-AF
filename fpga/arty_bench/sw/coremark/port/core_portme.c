@@ -23,7 +23,15 @@ volatile ee_s32 seed5_volatile = 0;
 
 #define REG(a) (*(volatile ee_u32 *)(a))
 /* SoC cycle counter: independent of each core's mcycle CSR. */
+#ifdef AF2_LINUX_SOC            /* fpga/arty_linux: CLINT mtime counts core clocks, 16550 UART, power-off register */
+static ee_u32 rdmcycle(void){ return REG(0x0200BFF8); }
+#define TX_WAIT() while (!(REG(0x10000014) & 0x20)) {}
+#define FINISH()  do { while (!(REG(0x10000014) & 0x40)) {} REG(0x00100000) = 0x5555; } while (0)
+#else
 static ee_u32 rdmcycle(void){ return REG(0x20000008); }
+#define TX_WAIT() while (REG(0x10000004) & 1) {}
+#define FINISH()  do { TX_WAIT(); REG(0x20000000) = 0; } while (0)
+#endif
 
 #define GETMYTIME(_t)        (*_t = rdmcycle())
 #define MYTIMEDIFF(fin, ini) ((fin) - (ini))
@@ -39,7 +47,7 @@ secs_ret time_in_secs(CORE_TICKS ticks){ return ((secs_ret)ticks) / (secs_ret)EE
 ee_u32 default_num_contexts = 1;
 
 void portable_init(core_portable *p, int *argc, char *argv[]){ (void)argc;(void)argv; p->portable_id=1; }
-void uart_send_char(char c){ while (REG(0x10000004) & 1) {} REG(0x10000000) = (ee_u32)(unsigned char)c; }
+void uart_send_char(char c){ TX_WAIT(); REG(0x10000000) = (ee_u32)(unsigned char)c; }
 
 void portable_fini(core_portable *p){
     ee_u32 t = (ee_u32)get_time();
@@ -48,7 +56,6 @@ void portable_fini(core_portable *p){
     p->portable_id = 0;
     ee_printf("Core clock (Hz)  : %lu\n", (unsigned long)CLOCKS_PER_SEC);
     ee_printf("CoreMark/MHz     : %lu.%03lu\n", (unsigned long)(m / 1000), (unsigned long)(m % 1000));
-    while (REG(0x10000004) & 1) {}
-    REG(0x20000000) = 0;   /* the verdict is the report text (CRC checks) */
+    FINISH();              /* the verdict is the report text (CRC checks) */
     for(;;){}
 }

@@ -2,7 +2,14 @@
 #include "dhry.h"
 #include <stdarg.h>
 #define REG(a) (*(volatile uint32_t *)(a))
-static void put(char c){ while (REG(0x10000004) & 1) {} REG(0x10000000) = (uint8_t)c; }
+#ifdef AF2_LINUX_SOC            /* fpga/arty_linux: 16550 UART, CLINT mtime counts core clocks */
+#define TX_WAIT() while (!(REG(0x10000014) & 0x20)) {}
+#define CYCLES    0x0200BFF8
+#else
+#define TX_WAIT() while (REG(0x10000004) & 1) {}
+#define CYCLES    0x20000008
+#endif
+static void put(char c){ TX_WAIT(); REG(0x10000000) = (uint8_t)c; }
 static void putu(uint32_t v){ char b[12]; int n=0; do { b[n++]='0'+v%10; v/=10; } while (v); while (n) put(b[--n]); }
 int dhr_printf(const char *f, ...){
     va_list a; va_start(a, f);
@@ -16,4 +23,4 @@ int dhr_printf(const char *f, ...){
     }
     va_end(a); return 0;
 }
-uint32_t read_mtime(void){ return REG(0x20000008); }
+uint32_t read_mtime(void){ return REG(CYCLES); }
