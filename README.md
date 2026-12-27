@@ -23,7 +23,7 @@
 
 </div>
 
-**A 64-bit RISC-V application core that boots Linux.** 5-SIPP-AF is an RV64GC core with Sv39 virtual memory, L1 caches and a double-precision FPU, written in SystemVerilog. It runs Linux 6.12 on a Digilent Arty A7-100T with the board's DDR3 memory.
+**A 64-bit RISC-V application core that boots Linux.** 5-SIPP-AF runs Linux 6.12 on a Digilent Arty A7-100T with the board's DDR3 memory.
 
 ---
 
@@ -48,9 +48,9 @@
 
 - **Low load-use cost:** an instruction that needs the result of the load or multiplication just before it executes on a second ALU in the memory stage instead of waiting
 - **Fast integer arithmetic:** pipelined 64-bit multiplier in 12 DSP blocks; divider with two bits per cycle and early finish
-- **Compact FPU:** one shared datapath for both precisions, 5,067 LUTs and 9 DSP blocks
+- **Compact FPU:** one shared datapath for both precisions
 - **Complete Linux system:** DDR3 controller interface with its own clock domain, UART, PLIC, timer and a boot ROM with a serial loader
-- **Clean RTL:** SystemVerilog without vendor primitives in the core
+- **Plain SystemVerilog** without vendor primitives in the core
 
 ---
 
