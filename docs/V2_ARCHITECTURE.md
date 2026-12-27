@@ -83,6 +83,12 @@ invalidates I. Uncached region below 0x8000_0000. Refill bus: AXI4, 64 bits, 8-b
 13. Fetch ignores `if_va[1:0]` and returns the aligned 32-bit word; the core joins instructions that cross
     a word. Main memory is 0x8000_0000 to 0xFFFF_FFFF: page tables, LR/SC/AMO and misaligned accesses work
     only there and give an access fault in the uncached region; so do physical addresses above 32 bits.
+14. Timing budget of the core-side outputs of the memory system: `dm_valid`, `dm_rdata`, `if_valid`, `if_rdata`
+    within 7.0 ns of the clock edge at 80 MHz; `dm_fault` and `if_fault` come from registers. The rest of the
+    cycle belongs to the core, which records traps from registers one cycle later.
+15. Data cycles of a hit: load, store and fetch 1. They take 2 when the line is used for the first time after a
+    refill, a fence, a satp, PMP, SUM or MXR change, or through another virtual address or mode. LR 2, SC and
+    AMO 3. The core must not depend on these numbers, only on `dm_valid` and `if_valid`.
 
 ## Verification gates (each part, before integration)
 | Part | Gate |
