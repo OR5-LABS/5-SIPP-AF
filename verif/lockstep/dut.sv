@@ -1,6 +1,6 @@
 // af2_core on af2_tcm, with random waits on both ports and a trap/retire trace for the model
 module dut(input wire clk, rst, wait_i, wait_d, mtip, msip, meip, seip, input wire [63:0] time_i,
-  output wire rv, rwe, output wire [63:0] rpc, rval, output wire [31:0] rin, output wire [4:0] rrd,
+  output wire rv, rwe, output wire [63:0] rpc, rval, output wire [31:0] rin, output wire [5:0] rrd,
   output wire tv, tirq, output wire [3:0] tca, output wire [63:0] tepc, ttv,
   output logic sv, output logic [38:0] sa, output logic [7:0] sb, output logic [63:0] sd);
   wire if_req, if_flush, if_sign, if_valid, dm_req, dm_kill, dm_sign, dm_valid, dm_sc_fail, cm_req, cm_done;

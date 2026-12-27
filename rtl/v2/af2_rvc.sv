@@ -1,7 +1,7 @@
-// af2_rvc.sv - expands RV64C (without the F/D loads and stores) to 32-bit instructions.
+// af2_rvc.sv - expands RV64C to 32-bit instructions.
 // Reserved or unsupported encodings are passed on as the raw 16 bits, so that the decoder
-// raises an illegal instruction and mtval holds the instruction as fetched.
-module af2_rvc (input wire [15:0] i, output logic [31:0] o);
+// raises an illegal instruction.
+module af2_rvc #(parameter bit FPU = 1'b0) (input wire [15:0] i, output logic [31:0] o);
   wire [4:0] rdp = {2'b01, i[4:2]}, rsp = {2'b01, i[9:7]}, rd = i[11:7], r2 = i[6:2];
   wire [5:0] im6 = {i[12], i[6:2]};
   wire [11:0] simm = {{6{i[12]}}, im6};
@@ -12,11 +12,13 @@ module af2_rvc (input wire [15:0] i, output logic [31:0] o);
   wire [11:0] a16 = {{3{i[12]}}, i[4:3], i[5], i[2], i[6], 4'b0000};
   wire [11:1] j   = {i[12], i[8], i[10:9], i[6], i[7], i[2], i[11], i[5:3]};
   wire [8:1]  b   = {i[12], i[6:5], i[2], i[11:10], i[4:3]};
-  localparam logic [6:0] OPI = 7'h13, OPIW = 7'h1b, OP = 7'h33, OPW = 7'h3b, LD = 7'h03, ST = 7'h23;
+  localparam logic [6:0] OPI = 7'h13, OPIW = 7'h1b, OP = 7'h33, OPW = 7'h3b, LD = 7'h03, ST = 7'h23, FLD = 7'h07, FSD = 7'h27;
   always_comb begin
     o = {16'd0, i};
     case ({i[1:0], i[15:13]})
       5'b00_000: if (a4 != 12'd0) o = {a4, 5'd2, 3'b000, rdp, OPI};                    // c.addi4spn
+      5'b00_001: if (FPU) o = {ld_o, rsp, 3'b011, rdp, FLD};                            // c.fld
+      5'b00_101: if (FPU) o = {ld_o[11:5], rdp, rsp, 3'b011, ld_o[4:0], FSD};           // c.fsd
       5'b00_010: o = {lw_o, rsp, 3'b010, rdp, LD};                                      // c.lw
       5'b00_011: o = {ld_o, rsp, 3'b011, rdp, LD};                                      // c.ld
       5'b00_110: o = {lw_o[11:5], rdp, rsp, 3'b010, lw_o[4:0], ST};                     // c.sw
@@ -44,6 +46,8 @@ module af2_rvc (input wire [15:0] i, output logic [31:0] o);
       5'b01_110: o = {{4{b[8]}}, b[7:5], 5'd0, rsp, 3'b000, b[4:1], b[8], 7'h63};       // c.beqz
       5'b01_111: o = {{4{b[8]}}, b[7:5], 5'd0, rsp, 3'b001, b[4:1], b[8], 7'h63};       // c.bnez
       5'b10_000: o = {6'b000000, im6, rd, 3'b001, rd, OPI};                             // c.slli
+      5'b10_001: if (FPU) o = {ldsp, 5'd2, 3'b011, rd, FLD};                            // c.fldsp
+      5'b10_101: if (FPU) o = {sdsp[11:5], r2, 5'd2, 3'b011, sdsp[4:0], FSD};           // c.fsdsp
       5'b10_010: if (rd != 5'd0) o = {lwsp, 5'd2, 3'b010, rd, LD};                      // c.lwsp
       5'b10_011: if (rd != 5'd0) o = {ldsp, 5'd2, 3'b011, rd, LD};                      // c.ldsp
       5'b10_100: if (r2 == 5'd0) begin

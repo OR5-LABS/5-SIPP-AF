@@ -1,11 +1,12 @@
-// af2_decode.sv - RV64IMA + Zicsr + Zifencei + privileged decoder (after expansion of compressed
+// af2_decode.sv - RV64IMA, F and D (FPU=1), Zicsr + Zifencei + privileged decoder (after expansion of compressed
 // instructions). An illegal compressed instruction arrives as its raw 16 bits, which this decoder
 // rejects because bits 1:0 are not 11.
 `include "af2_pkg.sv"
-module af2_decode import af2_pkg::*; (
+module af2_decode import af2_pkg::*, af2_fpu_pkg::*; #(parameter bit FPU = 1'b0) (
   input  wire [31:0] instr,
   output ctl_t       c,
-  output logic       uses_rs1, uses_rs2,
+  output logic       uses_rs1, uses_rs2, uses_rs3,
+  output logic [5:0] rs1, rs2, rd,      // bit 5: floating-point register
   output logic [63:0] imm
 );
   wire [2:0] f3 = instr[14:12];
@@ -20,7 +21,8 @@ module af2_decode import af2_pkg::*; (
   always_comb begin
     c = '0;
     c.alu_op = ALU_ADD; c.md_op = md_op_e'(f3); c.wb_sel = WB_ALU; c.use_imm = 1'b1; c.size = f3[1:0]; c.uns = f3[2];
-    uses_rs1 = 1'b1; uses_rs2 = 1'b0; imm = imm_i;
+    uses_rs1 = 1'b1; uses_rs2 = 1'b0; uses_rs3 = 1'b0; imm = imm_i;
+    rs1 = {1'b0, instr[19:15]}; rs2 = {1'b0, instr[24:20]}; c.fmt = instr[25];
     case (instr[6:0])
       7'b0110111: begin c.alu_op = ALU_PASS_B; c.reg_we = 1'b1; imm = imm_u; uses_rs1 = 1'b0; end   // LUI
       7'b0010111: begin c.use_pc = 1'b1; c.reg_we = 1'b1; imm = imm_u; uses_rs1 = 1'b0; end          // AUIPC
@@ -90,11 +92,38 @@ module af2_decode import af2_pkg::*; (
           c.csr = 1'b1; c.reg_we = 1'b1; c.wb_sel = WB_CSR; uses_rs1 = !f3[2]; c.illegal = (f3 == 3'b100);
         end
       end
+      7'b0000111: begin c.load = 1'b1; c.reg_we = 1'b1; c.rd_fp = 1'b1; c.fpi = 1'b1; c.uns = 1'b0; c.illegal = !FPU || (f3[2:1] != 2'b01); end   // FLW, FLD
+      7'b0100111: begin c.store = 1'b1; imm = imm_s; uses_rs2 = 1'b1; rs2[5] = 1'b1; c.fpi = 1'b1; c.illegal = !FPU || (f3[2:1] != 2'b01); end    // FSW, FSD
+      7'b1000011, 7'b1000111, 7'b1001011, 7'b1001111: begin                                           // FMADD, FMSUB, FNMSUB, FNMADD
+        c.fpu = 1'b1; c.fpi = 1'b1; c.fp_rm = 1'b1; c.reg_we = 1'b1; c.rd_fp = 1'b1; c.wb_sel = WB_FPU; c.fop = 5'(F_MADD) + {3'd0, instr[3:2]};
+        uses_rs2 = 1'b1; uses_rs3 = 1'b1; rs1[5] = 1'b1; rs2[5] = 1'b1; c.illegal = !FPU || instr[26];
+      end
+      7'b1010011: begin                                                                               // OP-FP
+        c.fpu = 1'b1; c.fpi = 1'b1; c.reg_we = 1'b1; c.rd_fp = 1'b1; c.wb_sel = WB_FPU; uses_rs2 = 1'b1; rs1[5] = 1'b1; rs2[5] = 1'b1;
+        case (f5)
+          5'b00000: begin c.fop = F_ADD; c.fp_rm = 1'b1; end
+          5'b00001: begin c.fop = F_SUB; c.fp_rm = 1'b1; end
+          5'b00010: begin c.fop = F_MUL; c.fp_rm = 1'b1; end
+          5'b00011: begin c.fop = F_DIV; c.fp_rm = 1'b1; end
+          5'b01011: begin c.fop = F_SQRT; c.fp_rm = 1'b1; uses_rs2 = 1'b0; c.illegal = (instr[24:20] != 5'd0); end
+          5'b00100: begin c.fop = 5'(F_SGNJ) + {3'd0, f3[1:0]}; c.illegal = f3[2] || (&f3[1:0]); end
+          5'b00101: begin c.fop = f3[0] ? F_MAX : F_MIN; c.illegal = (f3[2:1] != 2'b00); end
+          5'b01000: begin c.fop = F_CVT_FF; c.fp_rm = 1'b1; uses_rs2 = 1'b0; c.illegal = (instr[24:20] != {4'd0, !instr[25]}); end
+          5'b10100: begin c.fop = f3[1] ? F_EQ : f3[0] ? F_LT : F_LE; c.rd_fp = 1'b0; c.illegal = f3[2] || (&f3[1:0]); end
+          5'b11000: begin c.fop = 5'(F_TO_W) + {3'd0, instr[21:20]}; c.fp_rm = 1'b1; c.rd_fp = 1'b0; uses_rs2 = 1'b0; c.illegal = (instr[24:22] != 3'd0); end
+          5'b11010: begin c.fop = 5'(F_FROM_W) + {3'd0, instr[21:20]}; c.fp_rm = 1'b1; rs1[5] = 1'b0; uses_rs2 = 1'b0; c.illegal = (instr[24:22] != 3'd0); end
+          5'b11100: begin c.fop = f3[0] ? F_CLASS : F_MV_X; c.rd_fp = 1'b0; uses_rs2 = 1'b0; c.illegal = (f3[2:1] != 2'b00) || (instr[24:20] != 5'd0); end
+          5'b11110: begin c.fop = F_MV_F; rs1[5] = 1'b0; uses_rs2 = 1'b0; c.illegal = (f3 != 3'b000) || (instr[24:20] != 5'd0); end
+          default: c.illegal = 1'b1;
+        endcase
+        if (!FPU || instr[26]) c.illegal = 1'b1;
+      end
       default: c.illegal = 1'b1;
     endcase
+    rd = {c.rd_fp, instr[11:7]};
     if (c.illegal) begin   // no side effect may start before the trap
       c.reg_we = 1'b0; c.load = 1'b0; c.store = 1'b0; c.branch = 1'b0; c.jal = 1'b0; c.jalr = 1'b0; c.mul = 1'b0; c.div = 1'b0;
-      c.csr = 1'b0; c.lr = 1'b0; c.sc = 1'b0; c.amo = 1'b0; c.fencei = 1'b0; c.sfence = 1'b0;
+      c.csr = 1'b0; c.lr = 1'b0; c.sc = 1'b0; c.amo = 1'b0; c.fencei = 1'b0; c.sfence = 1'b0; c.fpu = 1'b0;
     end
   end
 endmodule

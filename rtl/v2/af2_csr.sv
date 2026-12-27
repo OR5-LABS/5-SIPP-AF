@@ -2,7 +2,7 @@
 // registers one cycle after they are detected. MMU=0: satp is read-only zero and SUM does not exist.
 // PMP=1: 8 entries with a 4 KB grain; the checks are done where physical addresses are known.
 `include "af2_pkg.sv"
-module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, parameter bit MMU = 1'b0, parameter bit PMP = 1'b0) (
+module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, parameter bit MMU = 1'b0, parameter bit PMP = 1'b0, parameter bit FPU = 1'b0) (
   input  wire         clk, rst,
   input  wire  [11:0] addr,
   output logic [63:0] rdata,
@@ -22,13 +22,18 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   output wire  [7:0][53:0] pmpaddr,      // as written; readers see the grain
   output logic        pmp_upd,
   output wire  [2:0]  cnt_ok,         // cycle, time, instret readable at this privilege
+  input  wire         fp_done,        // an FPU instruction completes: accumulate its flags
+  input  wire  [4:0]  fp_flags,
+  input  wire         fp_wr,          // a floating-point register was written
+  output wire         fs_off_o,
+  output wire  [2:0]  frm_o,
   input  wire         retire,
   input  wire  [63:0] time_i,
   input  wire         mtip, msip, meip, seip,
   output wire         irq_req,
   output wire  [3:0]  irq_cause
 );
-  localparam logic [63:0] MISA = (64'd2 << 62) | 64'h0014_1105;   // RV64 A C I M S U
+  localparam logic [63:0] MISA = (64'd2 << 62) | 64'h0014_1105 | (FPU ? 64'h28 : 64'h0);   // RV64 A C (D F) I M S U
   localparam logic [15:0] DELEG_MASK = MMU ? 16'hB3FE : 16'h03FE; // causes possible below M-mode
   logic [1:0]  priv, mpp;
   logic        sie, mie, spie, mpie, spp, mprv, sum, mxr, tvm, tw, tsr;
@@ -36,6 +41,10 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   logic [2:0]  mideleg;                       // SEI, STI, SSI
   logic [5:0]  ie;                            // MEI, SEI, MTI, STI, MSI, SSI
   logic        ssip, stip, seip_sw;
+  logic [1:0]  fs;
+  logic [2:0]  frm;
+  logic [4:0]  fflags;
+  assign fs_off_o = (fs == 2'd0); assign frm_o = frm;
   logic [63:0] mtvec, stvec, mscratch, sscratch, mepc, sepc, mtval, stval, cycle, instret;
   logic [4:0]  mcause, scause;                // {interrupt, code}: holds every cause this core has
   logic [2:0]  mcen, scen;
@@ -53,8 +62,8 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
   wire        pa_lock = pcfg[pi][7] || (pi != 3'd7 && pcfg[pi + 3'd1][7] && pcfg[pi + 3'd1][4:3] == 2'b01);
   wire [53:0] pa_rd   = pcfg[pi][4] ? {padr[pi][53:9], 9'h1FF} : {padr[pi][53:10], 10'd0};
 
-  wire [63:0] mstatus = {28'd0, 2'b10, 2'b10, 9'd0, tsr, tw, tvm, mxr, sum, mprv, 4'd0, mpp, 2'd0, spp, mpie, 1'b0, spie, 1'b0, mie, 1'b0, sie, 1'b0};
-  wire [63:0] sstatus = {30'd0, 2'b10, 12'd0, mxr, sum, 9'd0, spp, 2'd0, spie, 3'd0, sie, 1'b0};
+  wire [63:0] mstatus = {&fs, 27'd0, 2'b10, 2'b10, 9'd0, tsr, tw, tvm, mxr, sum, mprv, 2'd0, fs, mpp, 2'd0, spp, mpie, 1'b0, spie, 1'b0, mie, 1'b0, sie, 1'b0};
+  wire [63:0] sstatus = {&fs, 29'd0, 2'b10, 12'd0, mxr, sum, 3'd0, fs, 4'd0, spp, 2'd0, spie, 3'd0, sie, 1'b0};
   assign satp_o = {satp_m, 3'd0, asid, ppn};
   function automatic logic [63:0] pos(input logic [5:0] v);   // interrupt bits at their mip positions
     pos = {52'd0, v[5], 1'b0, v[4], 1'b0, v[3], 1'b0, v[2], 1'b0, v[1], 1'b0, v[0], 1'b0};
@@ -72,6 +81,8 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
     12'h142: rdata = {scause[4], 59'd0, scause[3:0]};     12'h342: rdata = {mcause[4], 59'd0, mcause[3:0]};
     12'h143: rdata = stval;                               12'h343: rdata = mtval;
     12'h144: rdata = pos(ip & dlg);                       12'h344: rdata = pos(ip);
+    12'h001: rdata = {59'd0, fflags};                     12'h002: rdata = {61'd0, frm};
+    12'h003: rdata = {56'd0, frm, fflags};
     12'h180: rdata = satp_o;                              12'h301: rdata = MISA;
     12'h302: rdata = {48'd0, medeleg};                    12'h303: rdata = pos(dlg);
     12'hB00, 12'hC00: rdata = cycle;                      12'hC01: rdata = time_i;
@@ -121,9 +132,11 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
       priv <= PRV_M; mpp <= PRV_U; {sie, mie, spie, mpie, spp, mprv, sum, mxr, tvm, tw, tsr} <= '0;
       medeleg <= '0; mideleg <= '0; ie <= '0; {ssip, stip, seip_sw} <= '0;
       mtvec <= '0; stvec <= '0; mscratch <= '0; sscratch <= '0; mepc <= '0; sepc <= '0; mtval <= '0; stval <= '0;
-      mcause <= '0; scause <= '0; cycle <= '0; instret <= '0; mcen <= '0; scen <= '0; satp_m <= '0; asid <= '0; ppn <= '0;
+      mcause <= '0; scause <= '0; cycle <= '0; instret <= '0; mcen <= '0; scen <= '0; satp_m <= '0; asid <= '0; ppn <= '0; fs <= '0; frm <= '0; fflags <= '0;
     end else begin
       cycle <= cycle + 64'd1;
+      if (fp_done) fflags <= fflags | fp_flags;
+      if (fp_wr || (fp_done && fp_flags != 5'd0)) fs <= 2'd3;
       if (retire) instret <= instret + 64'd1;
       if (trap && to_s) begin
         sepc <= {trap_epc[63:1], 1'b0}; scause <= {trap_irq, trap_cause}; stval <= trap_tval;
@@ -139,10 +152,13 @@ module af2_csr import af2_pkg::*; #(parameter logic [63:0] HART_ID = 64'd0, para
         12'h300: begin
           {sie, mie, spie, mpie, spp} <= {nv[1], nv[3], nv[5], nv[7], nv[8]};
           {mprv, mxr, tvm, tw, tsr}   <= {nv[17], nv[19], nv[20], nv[21], nv[22]};
-          sum <= MMU && nv[18];
+          sum <= MMU && nv[18]; if (FPU) fs <= nv[14:13];
           if (nv[12:11] != 2'b10) mpp <= nv[12:11];
         end
-        12'h100: begin {sie, spie, spp, mxr} <= {nv[1], nv[5], nv[8], nv[19]}; sum <= MMU && nv[18]; end
+        12'h100: begin {sie, spie, spp, mxr} <= {nv[1], nv[5], nv[8], nv[19]}; sum <= MMU && nv[18]; if (FPU) fs <= nv[14:13]; end
+        12'h001: begin fflags <= nv[4:0]; fs <= 2'd3; end
+        12'h002: begin frm <= nv[2:0]; fs <= 2'd3; end
+        12'h003: begin {frm, fflags} <= nv[7:0]; fs <= 2'd3; end
         12'h302: medeleg <= nv[15:0] & DELEG_MASK;
         12'h303: mideleg <= {nv[9], nv[5], nv[1]};
         12'h304: ie <= nvi;
