@@ -11,7 +11,8 @@ module af2_mem_vtag (
   input  logic [5:0]  ra,                    // address phase
   input  logic [30:0] key,                   // data phase: {sign, translated, privilege, page number}
   input  logic        need_w,
-  output logic [3:0]  hit,
+  output logic [3:0]  hit,                   // valid only while on = 1
+  output logic        on,                    // 0: clearing
   input  logic        look,                  // this data phase is a lookup: remember it for set
   // one cycle after the lookup: the access was good, the line is in way set_way
   input  logic        set,
@@ -26,7 +27,6 @@ module af2_mem_vtag (
   logic [3:0]  we, same, same_q;
   logic [5:0]  wa, cnt;
   logic [2:0]  gen, gen_q;
-  logic        on;                           // 0: clearing
   for (genvar w = 0; w < 4; w++) begin : g_w
     (* ram_style = "block" *) logic [35:0] mem [64];
     initial for (int i = 0; i < 64; i++) mem[i] = 36'd0;
@@ -35,7 +35,7 @@ module af2_mem_vtag (
       if (en) rd[w] <= mem[ra];
     end
     assign same[w] = (rd[w][32:2] == key);
-    assign hit[w]  = ({rd[w][35:2], need_w ? rd[w][1] : rd[w][0]} == {gen, key, 1'b1}) && on;
+    assign hit[w]  = ({rd[w][35:2], need_w ? rd[w][1] : rd[w][0]} == {gen, key, 1'b1});
   end
   always_comb begin
     wa = on ? idx : cnt;

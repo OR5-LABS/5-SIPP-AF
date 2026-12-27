@@ -53,8 +53,8 @@ M = [  # name, file, text (must occur once), replacement
  ('killed slow store is written', D, "s0_v <= cfast && !dm_kill && q_op == OP_STORE", "s0_v <= cfast && q_op == OP_STORE"),
  ('store in s1 lost for the check cycle', D, "else if (a1) st <= REPLAY;", "else if (1'b0) st <= REPLAY;"),
  ('stores to two ways at one address both forwarded', D, "fconf = a0 && a1 && (s0.way != s1.way);", "fconf = 1'b0;"),
- ('virtual tag: flush ignored', V, "{gen, key, 1'b1}) && on", "{rd[w][35:33], key, 1'b1}) && on"),
- ('virtual tag: used while clearing', V, "{gen, key, 1'b1}) && on", "{gen, key, 1'b1})"),
+ ('virtual tag: flush ignored', V, "{gen, key, 1'b1});", "{rd[w][35:33], key, 1'b1});"),
+ ('virtual tag: used while clearing', D, "look && vt_on && !pt && q_vt", "look && !pt && q_vt"),
  ('virtual tag: entry gets the generation after a flush', V, "{gen_q, key,", "{gen, key,"),
  ('virtual tag: second entry with the same key stays', V, "(set_way[w] || same_q[w])", "set_way[w]"),
  ('virtual tag: store permission ignored', D, ".need_w(q_st)", ".need_w(1'b0)"),
@@ -66,7 +66,7 @@ M = [  # name, file, text (must occur once), replacement
  ('virtual tag: satp write ignored, fetch', TOP, ".ctx_new(satp_new), .inv_req", ".ctx_new(1'b0), .inv_req"),
  ('virtual tag: SUM and MXR change ignored', TOP, ".ctx_new(satp_new || perm_new)", ".ctx_new(satp_new)"),
  ('virtual tag: FENCE.I does not clear them', I, "tlb_flush || ctx_new || inv_run", "tlb_flush || ctx_new"),
- ('page-table read takes a virtual tag', D, "look && !pt && q_vt", "look && q_vt"),
+ ('page-table read takes a virtual tag', D, "vt_on && !pt && q_vt", "vt_on && q_vt"),
  ('early instruction word from the wrong half', I, "hold <= m_pa[2] ? r_d[63:32] : r_d[31:0]; q_v <= 1'b0; m_own", "hold <= r_d[31:0]; q_v <= 1'b0; m_own"),
 ]
 # faults that need a second place

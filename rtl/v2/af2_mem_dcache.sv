@@ -106,7 +106,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
     .fill(w_fill), .fe(w_fe));
   wire q_badva = q_trans ? (q_sign != q_va[38]) : q_sign;       // not canonical
   assign w_vpn = q_va[38:12]; assign w_bare = !q_trans;
-  assign w_req = q_walk && !dm_kill;
+  assign w_req = q_walk;                         // a kill is seen one cycle later: the walk is abandoned then
 
   // ---- arrays ---------------------------------------------------------------------------------
   typedef struct packed { logic [3:0] way; logic [8:0] a; logic [7:0] be; logic [63:0] d; } sbuf_t;
@@ -162,20 +162,27 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
   // different ways, the fast path is not used.
   wire       a0    = s0_v && (s0.a == ra_q), a1 = s1_v && (s1.a == ra_q);
   wire       fconf = a0 && a1 && (s0.way != s1.way);
-  assign     fast  = look && !pt && q_vt && !fconf && (|vh);
-  wire [3:0] nsel  = look ? 4'd0 : chk ? hit : sel_q;              // way select of the slow states
+  wire       vt_on;
+  assign     fast  = look && vt_on && !pt && q_vt && !fconf && (|vh);
   af2_mem_vtag u_vt (.clk, .rst, .flush(tlb_flush || ctx_new), .en(ren), .ra(ra[8:3]), .key({q_sign, q_trans, q_priv, q_va[38:12]}), .need_w(q_st),
-    .hit(vh), .look, .set(chit && !pt), .set_way(hit), .set_wok(t_wok), .clr(rl), .clr_way(sel_q), .idx(m_idx));
+    .hit(vh), .on(vt_on), .look, .set(chit && !pt), .set_way(hit), .set_wok(t_wok), .clr(rl), .clr_way(sel_q), .idx(m_idx));
   wire [3:0] fway  = a0 ? s0.way : s1.way;
+  // way select: the hit is the last signal to arrive, everything else is prepared from registers
+  wire       lk    = look && vt_on;
   wire       gold  = !look && !chk && (st != COPY) && (st != X_LD);  // dm_rdata comes from old
-  wire       fhit  = (look && (|(vh & fway))) || (|(nsel & fway));
+  wire [3:0] nsel  = (look || gold) ? 4'd0 : chk ? hit : sel_q;
+  wire [3:0] rsel  = (vh & {4{lk}}) | nsel;
+  wire       fhit  = |(rsel & fway) && (a0 || a1);                   // for the coverage counters only
   logic [63:0] rdat;
   always_comb for (int b = 0; b < 8; b++) begin
-    logic fb0, fb; logic [3:0] rs;
+    logic fb0, fb; logic [7:0] fd, md;
     fb0 = a0 && s0.be[b]; fb = fb0 || (a1 && s1.be[b]);
-    rs  = ((vh & {4{look}}) | nsel) & ~({4{fb}} & fway) & {4{!gold}};
-    rdat[8*b +: 8] = (rd[0][8*b +: 8] & {8{rs[0]}}) | (rd[1][8*b +: 8] & {8{rs[1]}}) | (rd[2][8*b +: 8] & {8{rs[2]}}) | (rd[3][8*b +: 8] & {8{rs[3]}}) |
-                     ((gold ? old[8*b +: 8] : fb0 ? s0.d[8*b +: 8] : s1.d[8*b +: 8]) & {8{gold || (fb && fhit)}});
+    fd  = fb0 ? s0.d[8*b +: 8] : s1.d[8*b +: 8];
+    rdat[8*b +: 8] = old[8*b +: 8] & {8{gold}};
+    for (int w = 0; w < 4; w++) begin
+      md = (fb && fway[w]) ? fd : rd[w][8*b +: 8];
+      rdat[8*b +: 8] |= md & {8{rsel[w]}};
+    end
   end
   logic        ret_v;
   logic [1:0]  ret_f;
@@ -272,7 +279,7 @@ module af2_mem_dcache import af2_mem_pkg::*; #(parameter int TLB_N = 8) (
 
     // store buffer input: data by state, valid below
     s0_st  <= (st != REFILL);
-    s0.way <= look ? vh : chk ? hit : sel_q;
+    s0.way <= (look || chk) ? rsel : sel_q;
     s0.a   <= (look || chk) ? ra_q : (st == REFILL) ? {m_idx, rcnt} : (st == X_S2) ? m_pa[11:3] + 9'd1 : m_pa[11:3];
     s0.d   <= (st == REFILL) ? r_d : (st == AMO) ? a_w : (st == X_S2) ? s0.d : q_wd;
     for (int b = 0; b < 8; b++)

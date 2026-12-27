@@ -52,7 +52,7 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
     .fill(w_fill), .fe(w_fe));
   wire q_badva = q_trans ? (q_sign != q_va[38]) : q_sign;
   assign w_vpn = q_va[38:12]; assign w_bare = !q_trans;
-  assign w_req = q_walk && !drop;
+  assign w_req = q_walk;                         // a redirect is seen one cycle later: the walk is abandoned then
 
   logic [8:0]  ra, ra_q, wa;
   logic [63:0] rd [4], wd;
@@ -68,11 +68,12 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
   logic        m_own, m_err, inv_p, inv_run;
 
   assign ra = (st == RUN || st == CHK) ? if_va[11:3] : q_va[11:3];    // registered state only
-  wire   fast = look && (|vh);
+  wire   vt_on;
+  wire   fast = look && vt_on && (|vh);
   wire   ren  = !look || fast;                                       // keep the data for CHK
   always_ff @(posedge clk) if (ren) ra_q <= ra;
   af2_mem_vtag u_vt (.clk, .rst, .flush(tlb_flush || ctx_new || inv_run), .en(ren), .ra(ra[8:3]), .key({q_sign, q_trans, q_priv, q_va[38:12]}), .need_w(1'b0),
-    .hit(vh), .look, .set(chit), .set_way(hit), .set_wok(1'b0), .clr(rl), .clr_way(sel_q), .idx(m_idx));
+    .hit(vh), .on(vt_on), .look, .set(chit), .set_way(hit), .set_wok(1'b0), .clr(rl), .clr_way(sel_q), .idx(m_idx));
   wire rl   = (st == REFILL) && r_v && (&beats);
   wire rerr = m_err || r_err;
   for (genvar w = 0; w < 4; w++) begin : g_way
@@ -92,7 +93,7 @@ module af2_mem_icache import af2_mem_pkg::*; #(parameter int TLB_N = 8, paramete
   wire         tgood = t_ok && !q_badva;
   wire         chit = chk && tgood && main && any;
   wire         good = fast || chit;
-  wire  [3:0]  rsel = (vh & {4{look}}) | (hit & {4{chk}});
+  wire  [3:0]  rsel = (vh & {4{look && vt_on}}) | (hit & {4{chk}});
   logic        ret_v; logic [1:0] ret_f; logic [31:0] hold;
   logic [31:0] rw;                                                 // the word is selected before the way
   always_comb begin
