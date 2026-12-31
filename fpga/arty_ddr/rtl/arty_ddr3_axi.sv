@@ -2,7 +2,7 @@
 // af2_mem_top (64-bit data, 1-bit ID, full-width bursts). Makes the clocks for the MIG from the 100 MHz
 // board clock. The AXI side and the user logic run on clk (83.33 MHz); rst is synchronous to clk.
 // The address is the offset in the memory: the user decodes 0x8000_0000 to 0x8FFF_FFFF.
-// Beats narrower than 64 bits are not supported in bursts; use the write strobes.
+// Bursts use 64-bit beats; the write strobes select bytes.
 module arty_ddr3_axi #(parameter real CORE_DIV = 20.0) (  // core_clk = 1000 MHz / CORE_DIV, steps of 0.125
   input  wire        CLK100, ck_rst,                     // ck_rst: board reset, active low
   output wire        clk,

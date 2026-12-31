@@ -7,7 +7,7 @@ package af2_pkg;
   typedef enum logic [2:0] { MD_MUL, MD_MULH, MD_MULHSU, MD_MULHU, MD_DIV, MD_DIVU, MD_REM, MD_REMU } md_op_e;
   typedef enum logic [2:0] { WB_ALU, WB_LINK, WB_CSR, WB_DIV, WB_FPU } wb_sel_e;
   localparam logic [1:0] PRV_U = 2'b00, PRV_S = 2'b01, PRV_M = 2'b11;
-  // data port operations and fault codes (docs/V2_ARCHITECTURE.md)
+  // data port operations and fault codes
   localparam logic [2:0] DM_LOAD = 3'd0, DM_STORE = 3'd1, DM_LR = 3'd2, DM_SC = 3'd3, DM_AMO = 3'd4;
   localparam logic [1:0] FLT_NONE = 2'd0, FLT_PAGE = 2'd1, FLT_ACCESS = 2'd2;
 

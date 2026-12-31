@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 414" font-family="Helvetica, Arial, sans-serif" font-size="14" role="img" aria-label="5-SIPP-AF core">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#b45309"/></marker></defs>
+<rect width="1000" height="414" fill="#ffffff"/>
+<rect x="20" y="20" width="960" height="273" rx="10" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+<text x="36" y="44" font-weight="bold" fill="#0f172a">5-SIPP-AF core</text>
+<rect x="40.0" y="78.0" width="163.2" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="121.6" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">IF  Fetch</text>
+<text x="121.6" y="119.0" text-anchor="middle" font-size="12" fill="#334155">tagged branch predictor</text>
+<text x="121.6" y="136.0" text-anchor="middle" font-size="12" fill="#334155">128-entry target buffer</text>
+<text x="121.6" y="153.0" text-anchor="middle" font-size="12" fill="#334155">8-entry return stack</text>
+<rect x="229.2" y="78.0" width="163.2" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="310.8" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">ID  Decode</text>
+<text x="310.8" y="119.0" text-anchor="middle" font-size="12" fill="#334155">register read</text>
+<text x="310.8" y="136.0" text-anchor="middle" font-size="12" fill="#334155">forwarding selection</text>
+<line x1="205.2" y1="123.5" x2="227.2" y2="123.5" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="418.4" y="78.0" width="163.2" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="500.0" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">EX  Execute</text>
+<text x="500.0" y="119.0" text-anchor="middle" font-size="12" fill="#334155">ALU, branches, CSRs</text>
+<text x="500.0" y="136.0" text-anchor="middle" font-size="12" fill="#334155">multiply, divide</text>
+<text x="500.0" y="153.0" text-anchor="middle" font-size="12" fill="#334155">data address</text>
+<line x1="394.4" y1="123.5" x2="416.4" y2="123.5" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="607.6" y="78.0" width="163.2" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="689.2" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">MEM  Memory</text>
+<text x="689.2" y="119.0" text-anchor="middle" font-size="12" fill="#334155">load data</text>
+<text x="689.2" y="136.0" text-anchor="middle" font-size="12" fill="#334155">second ALU for results</text>
+<text x="689.2" y="153.0" text-anchor="middle" font-size="12" fill="#334155">that arrive late</text>
+<line x1="583.6" y1="123.5" x2="605.6" y2="123.5" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="796.8" y="78.0" width="163.2" height="91.0" rx="6" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
+<text x="878.4" y="100.0" text-anchor="middle" font-weight="bold" fill="#0f172a">WB  Writeback</text>
+<text x="878.4" y="119.0" text-anchor="middle" font-size="12" fill="#334155">register write</text>
+<line x1="772.8" y1="123.5" x2="794.8" y2="123.5" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M500.0 76 V58 H121.6 V76" fill="none" stroke="#b45309" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#r)"/>
+<text x="310.8" y="52" text-anchor="middle" font-size="12" fill="#b45309">correction</text>
+<rect x="40.0" y="203.0" width="210.5" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="145.2" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Instruction side</text>
+<text x="145.2" y="244.0" text-anchor="middle" font-size="12" fill="#334155">16 KB cache, 4-way</text>
+<text x="145.2" y="261.0" text-anchor="middle" font-size="12" fill="#334155">8-entry TLB, PMP</text>
+<rect x="276.5" y="203.0" width="210.5" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="381.8" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Page-table walker</text>
+<text x="381.8" y="244.0" text-anchor="middle" font-size="12" fill="#334155">Sv39, 16-bit ASID</text>
+<text x="381.8" y="261.0" text-anchor="middle" font-size="12" fill="#334155">4 KB, 2 MB, 1 GB pages</text>
+<rect x="513.0" y="203.0" width="210.5" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="618.2" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Data side</text>
+<text x="618.2" y="244.0" text-anchor="middle" font-size="12" fill="#334155">16 KB write-back cache</text>
+<text x="618.2" y="261.0" text-anchor="middle" font-size="12" fill="#334155">8-entry TLB, PMP</text>
+<rect x="749.5" y="203.0" width="210.5" height="72.0" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5"/>
+<text x="854.8" y="225.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Floating point</text>
+<text x="854.8" y="244.0" text-anchor="middle" font-size="12" fill="#334155">single and double</text>
+<text x="854.8" y="261.0" text-anchor="middle" font-size="12" fill="#334155">fused multiply-add</text>
+<rect x="20.0" y="339.0" width="302.7" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="171.3" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Main memory, devices</text>
+<text x="171.3" y="380.0" text-anchor="middle" font-size="12" fill="#334155">one AXI4 port, 64-bit data</text>
+<line x1="171.3" y1="295.0" x2="171.3" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" marker-end="url(#a)"/>
+<rect x="348.7" y="339.0" width="302.7" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="500.0" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Retirement trace</text>
+<text x="500.0" y="380.0" text-anchor="middle" font-size="12" fill="#334155">one entry per instruction</text>
+<line x1="500.0" y1="295.0" x2="500.0" y2="337.0" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="677.3" y="339.0" width="302.7" height="55.0" rx="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="828.7" y="361.0" text-anchor="middle" font-weight="bold" fill="#0f172a">Interrupts</text>
+<text x="828.7" y="380.0" text-anchor="middle" font-size="12" fill="#334155">timer, software, external</text>
+<line x1="828.7" y1="295.0" x2="828.7" y2="337.0" stroke="#475569" stroke-width="1.5" marker-start="url(#a)" />
+</svg>

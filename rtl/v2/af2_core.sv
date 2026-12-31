@@ -1,13 +1,13 @@
 // af2_core.sv - 5-SIPP-AF v2: RV64IMAFDC_Zicsr_Zifencei_Zicntr, M/S/U modes, 5 stages in order.
 //
 // Pipeline of 5-SIPP-ESR widened to 64 bits: the next fetch address comes from registers (PC, BTB,
-// BHT, RAS); JAL, returns and predicted branches that the BTB missed redirect from ID; everything
+// direction predictor, RAS); JAL, returns and predicted branches that the BTB missed redirect from ID; everything
 // is checked in EX and a misprediction is applied from a register (3 bubbles). Forwarding selects
 // are decided in ID. A branch or ALU instruction that needs the result of the load, atomic,
 // multiplication or late ALU instruction just before it does not wait: it executes in MEM, one cycle
 // later than usual, on a second comparator and ALU. Multiplier products are registered at the end of EX.
 // Exceptions are found in EX, except memory faults, which arrive in MEM; both are recorded one
-// cycle later. Memory ports follow docs/V2_ARCHITECTURE.md: an address phase, then a data phase
+// cycle later. Memory ports have an address phase, then a data phase
 // that lasts until valid. The wait never enters an address path, only the request lines.
 `include "af2_pkg.sv"
 module af2_core import af2_pkg::*; #(
@@ -279,7 +279,7 @@ module af2_core import af2_pkg::*; #(
       12'h340, 12'h341, 12'h342, 12'h343, 12'h344, 12'hB00, 12'hB02, 12'hC00, 12'hC01, 12'hC02,
       12'hF11, 12'hF12, 12'hF13, 12'hF14, 12'hF15: csr_exists = 1'b1;
       12'h001, 12'h002, 12'h003: csr_exists = FPU;
-      12'h7A0, 12'h7A1, 12'h7A2, 12'h7A3: csr_exists = 1'b1;    // tselect, tdata1..3 read zero: no triggers
+      12'h7A0, 12'h7A1, 12'h7A2, 12'h7A3: csr_exists = 1'b1;    // tselect, tdata1..3 read zero
       12'h3A0, 12'h3A2: csr_exists = PMP;                       // 8 entries, 16 addresses
       default: csr_exists = (((a[11:5] == 7'b0011001) || (a[11:5] == 7'b1011000)) && (a[4:0] >= 5'd3)) ||  // mhpmevent, mhpmcounter
                             (PMP && a[11:4] == 8'h3B);

@@ -19,7 +19,7 @@ module dut(input wire clk, rst, wait_i, wait_d, mtip, msip, meip, seip, input wi
   always_ff @(posedge clk) begin
     sv <= dm_valid && !dm_kill && dm_fault == 2'd0 && m.op == 3'd1; sa <= c.exmem_result[38:0]; sb <= m.be; sd <= m.wd;
   end
-  // port rules of docs/V2_ARCHITECTURE.md
+  // port rules: one access outstanding, one dm_valid per access
   logic out;
   always_ff @(posedge clk) begin
     out <= !rst && (dm_req || (out && !dm_valid && !dm_kill));

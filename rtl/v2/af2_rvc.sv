@@ -1,5 +1,5 @@
 // af2_rvc.sv - expands RV64C to 32-bit instructions.
-// Reserved or unsupported encodings are passed on as the raw 16 bits, so that the decoder
+// Reserved encodings are passed on as the raw 16 bits, so that the decoder
 // raises an illegal instruction.
 module af2_rvc #(parameter bit FPU = 1'b0) (input wire [15:0] i, output logic [31:0] o);
   wire [4:0] rdp = {2'b01, i[4:2]}, rsp = {2'b01, i[9:7]}, rd = i[11:7], r2 = i[6:2];

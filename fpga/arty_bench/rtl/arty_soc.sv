@@ -1,5 +1,5 @@
 // arty_soc.sv - benchmark SoC for 5-SIPP-AF v2 (af2_top: core, FPU, MMU, caches) on the Arty A7-100T.
-// One AXI slave: block RAM until the DDR3 controller is connected, and a few devices.
+// One AXI slave: block RAM and a few devices. The system with DDR3 is fpga/arty_linux.
 //   0x8000_0000 RAM 128 KB
 //   0x0200_0000 msip   0x0200_4000 mtimecmp   0x0200_BFF8 mtime (core clock)
 //   0x1000_0000 W: UART TX byte        0x1000_0004 R: bit0 = TX busy

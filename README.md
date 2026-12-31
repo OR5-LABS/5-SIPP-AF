@@ -2,156 +2,188 @@
 
 # 5-SIPP-AF
 
-<p align="center">
-  <img src="https://img.shields.io/badge/ISA-RV64GC-2ea44f" alt="ISA"/>
-  <img src="https://img.shields.io/badge/Linux-boots%20on%20FPGA-2ea44f" alt="Linux"/>
-  <img src="https://img.shields.io/badge/CoreMark%2FMHz-2.95-0969da" alt="CoreMark/MHz"/>
-  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.81-0969da" alt="DMIPS/MHz"/>
-  <img src="https://img.shields.io/badge/riscv--arch--test-579%2F579-2ea44f" alt="riscv-arch-test"/>
-  <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="License"/>
-</p>
+**A 64-bit RISC-V application core that runs Linux: RV64GC, five stages in order, with MMU, FPU and caches**
 
 <p align="center">
-  <a href="#performance">Performance</a> ·
-  <a href="#linux">Linux</a> ·
-  <a href="#verification">Verification</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="tests.md">Test report</a> ·
-  <a href="https://or5.org">or5.org</a> ·
-  <a href="https://www.linkedin.com/company/open-risc-v/">LinkedIn</a>
+  <img src="https://img.shields.io/badge/ISA-RV64GC-orange?style=flat" alt="ISA"/>
+  <img src="https://img.shields.io/badge/Pipeline-5--stage%20in--order-purple?style=flat" alt="Pipeline"/>
+  <img src="https://img.shields.io/badge/CoreMark%2FMHz-2.95-0969da?style=flat" alt="CoreMark/MHz"/>
+  <img src="https://img.shields.io/badge/DMIPS%2FMHz-1.81-0969da?style=flat" alt="DMIPS/MHz"/>
+  <img src="https://img.shields.io/badge/Artix--7-70%20MHz-0969da?style=flat" alt="Artix-7 clock"/>
+  <a href="https://github.com/OR5-LABS/5-SIPP-AF/actions/workflows/ci.yml"><img src="https://github.com/OR5-LABS/5-SIPP-AF/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="License: MIT"/></a>
+  <a href="https://www.linkedin.com/company/open-risc-v/"><img src="https://img.shields.io/badge/LinkedIn-Follow-0077B5?style=flat" alt="LinkedIn"/></a>
+  <a href="https://or5.org"><img src="https://img.shields.io/badge/Visit-or5.org-brightgreen?style=flat" alt="or5.org"/></a>
 </p>
 
 </div>
 
-**A 64-bit RISC-V application core that boots Linux.** 5-SIPP-AF runs Linux 6.12 on a Digilent Arty A7-100T with the board's DDR3 memory.
-
----
+![Block diagram of 5-SIPP-AF: five pipeline stages, caches, page-table walker and floating-point unit](diagram.svg)
 
 ## Overview
+
+5-SIPP-AF is a single-issue, in-order RV64GC core with Sv39 virtual memory, a floating-point unit for both precisions, physical memory protection and first-level caches behind one AXI4 port. It boots Linux 6.12 on a Digilent Arty A7-100T with the board's DDR3 memory. The repository contains the core, a complete Linux system for the board and all test benches.
 
 | | |
 | :--- | :--- |
 | **ISA** | `RV64IMAFDC_Zicsr_Zifencei_Zicntr` |
-| **Privilege** | Machine, Supervisor, User; privileged architecture 1.12 |
-| **Pipeline** | 5 stages, in order, single issue |
+| **Pipeline** | 5 stages (`IF`, `ID`, `EX`, `MEM`, `WB`), in order, single issue |
 | **Branch prediction** | Tagged predictor with three history lengths, 128-entry BTB, 8-entry return stack |
 | **Virtual memory** | Sv39 with 4 KB, 2 MB and 1 GB pages, 8-entry instruction and data TLBs, hardware page-table walker, 16-bit ASID |
 | **Caches** | 16 KB instruction and 16 KB write-back data cache, 4-way, 64-byte lines |
-| **Floating point** | Single and double precision, fused multiply-add, division, square root, all rounding modes, subnormals in hardware |
-| **Memory protection** | 8-entry PMP, applied to page-table reads as well |
-| **Bus** | One AXI4 master, 64-bit data, 32-bit addresses |
-| **Target FPGA** | Digilent Arty A7-100T |
-
----
+| **Floating point** | Single and double precision, fused multiply-add, division, square root, five rounding modes, subnormals in hardware |
+| **Privilege modes** | Machine, Supervisor, User; privileged architecture 1.12; 8-entry PMP |
+| **Interrupts** | Machine timer, software and external; supervisor external; delegation to supervisor mode |
+| **Memory interface** | One AXI4 master, 64-bit data, 32-bit addresses |
+| **Debug** | Retired-instruction trace port |
+| **Target FPGA** | Digilent Arty A7-100T (`xc7a100tcsg324-1`) |
 
 ## Features
 
-- **Low load-use cost:** an instruction that needs the result of the load or multiplication just before it executes on a second ALU in the memory stage instead of waiting
-- **Fast integer arithmetic:** pipelined 64-bit multiplier in 12 DSP blocks; divider with two bits per cycle and early finish
-- **Compact FPU:** one shared datapath for both precisions
-- **Complete Linux system:** DDR3 controller interface with its own clock domain, UART, PLIC, timer and a boot ROM with a serial loader
-- **Plain SystemVerilog** without vendor primitives in the core
-
----
+- **Late ALU:** a branch or ALU instruction that needs the result of the load or multiplication just before it executes in the memory stage and does not wait
+- **Integer arithmetic:** pipelined 64-bit multiplier in 12 DSP blocks, divider with two bits per cycle and early finish
+- **Floating point:** one shared datapath for both precisions, 9 DSP blocks
+- **Cache hits in one cycle:** virtual tags answer a repeated access before the TLB
+- **Memory protection:** PMP rules apply to instruction fetch, data and page-table reads
+- **Linux system:** DDR3 interface with its own clock domain, UART, PLIC, timer and a boot ROM with serial loader
+- **Plain SystemVerilog:** the core uses no vendor primitives
 
 ## Performance
 
-Measured on the Arty A7-100T at 70.18 MHz, **code and data in DDR3**, caches on, GCC 14.2.0. Each CoreMark run takes 12 seconds.
+Arty A7-100T at 70.18 MHz, code and data in DDR3, caches on, GCC 14.2.0.
 
 | Benchmark | `rv64ima` | `rv64imac` |
 | :--- | :---: | :---: |
 | CoreMark | **2.953 CoreMark/MHz** | **2.909 CoreMark/MHz** |
-| Dhrystone 2.1, no inlining | **1.812 DMIPS/MHz** | **1.756 DMIPS/MHz** |
-
-Board logs: [fpga/arty_linux/results/](fpga/arty_linux/results/).
-
----
+| Dhrystone 2.1, no inlining | **1.813 DMIPS/MHz** | **1.757 DMIPS/MHz** |
 
 ## FPGA Implementation
 
-Placed and routed with AMD Vivado 2023.2 for the Artix-7 `xc7a100tcsg324-1` (slowest speed grade). Timing is met at 70.18 MHz with 0.48 ns to spare; a 74.77 MHz build also meets timing and passes the same board tests.
+The core inside the Linux system, placed and routed with AMD Vivado 2023.2, Artix-7 speed grade -1.
 
-| | LUTs | DSP blocks | Block RAM (36 Kb / 18 Kb) |
-| :--- | ---: | ---: | ---: |
-| **Core** with FPU, MMU, PMP and caches | **16,933** | 21 | 8 / 8 |
-| FPU | 5,067 | 9 | 0 |
-| Caches, TLBs, page-table walker, PMP | 3,827 | 0 | 8 / 8 |
-| Whole Linux system with DDR3 controller | 23,047 | 21 | 12 / 8 |
-
----
-
-## Linux
-
-OpenSBI 1.6 and Linux 6.12.123 boot to user space on the board in about three seconds after loading. The system runs an interactive console and passes a self-test of process creation, page faults, copy on write, floating-point state across context switches, signals and timers.
-
-```
-Linux 6.12.123 riscv64, user space is running (pid 1)
-isa             : rv64imafdc_zicntr_zicsr_zifencei_zca_zcd
-mmu             : sv39
-...
-INIT: 0 checks failed
-```
-
----
+| | Core | Linux system with DDR3 |
+| :--- | :---: | :---: |
+| Clock | 70.18 MHz | 70.18 MHz |
+| LUTs | 16,933 | 23,047 |
+| Registers | 7,574 | 13,491 |
+| DSP blocks | 21 | 21 |
+| Block RAM (36 Kb / 18 Kb) | 8 / 8 | 12 / 8 |
 
 ## Verification
 
 | Method | Result |
 | :--- | :--- |
-| RISC-V architecture tests (`riscv-arch-test`, Sail reference) | **579 / 579** |
-| Random programs compared with Spike, whole design | 8 million instructions, 21,251 interrupts, no difference |
-| Random-instruction lockstep, core alone | 6 million instructions, 37,408 interrupts, 0 mismatches |
-| Memory system against a reference model | 200 / 200 runs of 200,000 cycles |
-| Fault injection in the memory system | 61 / 61 faults detected |
-| FPU, TestFloat level 1, all rounding modes | 247.5 million vectors, 0 failures |
-| Upstream `riscv-tests` | 134 / 135 |
-| Hardware | Linux, CoreMark and Dhrystone on the Arty A7-100T |
+| RISC-V architecture tests, Sail reference | 579 / 579 |
+| Random programs compared with Spike | 8,000,000 instructions, 0 differences |
+| Memory system against a reference model | 200 / 200 runs, 61 / 61 planted faults found |
+| FPU, Berkeley TestFloat level 1 | 247,530,864 vectors, 0 failures |
+| All 2<sup>30</sup> 32-bit and all 16-bit instruction codes | 0 decoding errors |
 
-The full test report, with the versions, commands and logs behind each result, is in [tests.md](tests.md).
+Full report: [tests.md](tests.md)
 
----
+## Linux
+
+5-SIPP-AF boots Linux to an interactive console in less than three seconds after loading.
+
+| | |
+| :--- | :--- |
+| **Kernel** | Linux 6.12.123, `rv64imafdc`, Sv39 |
+| **Firmware** | OpenSBI 1.6 |
+| **System** | 256 MB DDR3, UART, PLIC, timer, boot ROM with serial loader |
+| **Clock** | 70.18 MHz |
+| **Self-test at boot** | Processes, page faults, copy on write, floating-point state, signals, timers: all pass |
 
 ## Getting Started
 
-Linux on the board needs Vivado 2023.2, a `riscv64-linux-gnu` GCC, and the sources of OpenSBI 1.6 and Linux 6.12:
+### Requirements
+
+| Tool | Version | Purpose |
+| :--- | :--- | :--- |
+| Verilator | 5.036 | Simulation |
+| RISC-V GCC, bare metal | 14.2 | Test programs and benchmarks |
+| `riscv64-linux-gnu` GCC, `dtc` | 13.3 (GCC) | Boot ROM, kernel, firmware |
+| Python | 3 | Serial loader, image tools |
+| Vivado | 2023.2 | FPGA builds |
+| OpenSBI, Linux sources | 1.6, 6.12 | Linux system |
+
+### Run the tests
+
+```bash
+bash verif/ci.sh build/ci
+```
+
+Runs lint, random programs in lockstep and the privilege test.
+
+### Boot Linux on the Arty A7-100T
+
+**1. Build the bitstream**
 
 ```bash
 bash fpga/arty_linux/rtl/mkrom.sh bootrom.mem
-vivado -mode batch -source fpga/arty_linux/build.tcl -tclargs $PWD $PWD/build/arty $PWD/bootrom.mem 14.25 70175439
-bash sw/linux/build_kernel.sh <linux source> build/kernel
-CLK_HZ=70175439 bash sw/linux/build_fw.sh <opensbi source> build/kernel/k/arch/riscv/boot/Image build/fw
-python3 fpga/arty_linux/load.py /dev/ttyUSB1 build/fw/fw.bin       # then program build/arty/arty_linux.bit; loading takes about 35 s
+
+vivado -mode batch -source fpga/arty_linux/build.tcl -tclargs \
+    $PWD $PWD/build/arty $PWD/bootrom.mem 14.25 70175439
 ```
 
----
+The last two values are the clock divider (1000 MHz / 14.25) and the core clock in Hz.
 
-## Integration Notes
+**2. Build the kernel and the firmware**
 
-- Accesses that cross a 64-byte line trap and are emulated by software; OpenSBI does this. Misaligned accesses within a line run in hardware, misaligned atomics always trap.
-- The page-table A and D bits are managed by software (Svade).
-- The caches do not observe other bus masters; use `FENCE.I` for software cache maintenance.
-- Bus errors on reads and uncached accesses give an access fault; an error on the write-back of a cache line is not reported.
+```bash
+export LINUX=/path/to/linux-6.12
+export OPENSBI=/path/to/opensbi-1.6
 
-Interfaces between core, FPU and memory system: [docs/V2_ARCHITECTURE.md](docs/V2_ARCHITECTURE.md).
+bash sw/linux/build_kernel.sh $LINUX build/kernel
 
----
+CLK_HZ=70175439 bash sw/linux/build_fw.sh $OPENSBI \
+    build/kernel/k/arch/riscv/boot/Image build/fw
+```
+
+**3. Load and start**
+
+```bash
+python3 fpga/arty_linux/load.py /dev/ttyUSB1 build/fw/fw.bin
+```
+
+Start the loader first, then program `build/arty/arty_linux.bit`. Loading takes about 35 seconds; the Linux console then appears in the same terminal.
+
+## Integration
+
+| Item | Behaviour |
+| :--- | :--- |
+| Top module | `af2_top`; parameters `RESET_PC` (`0x8000_0000`), `HART_ID` (0), `FETCH_UNC_END` (`0x8000_0000`) |
+| Address map | Main memory from `0x8000_0000`, cached; device space below it, uncached |
+| Misaligned accesses | In hardware within a 64-byte line; line crossings trap and OpenSBI emulates them |
+| Page-table A and D bits | Managed by software (Svade) |
+| PMP granularity | 4 KB |
+| `FENCE.I` | Writes the data cache back to memory and empties the instruction cache |
+| Buffers shared with other bus masters | Placed in the uncached space below `0x8000_0000` |
+| Bus errors | Reads and uncached accesses give an access fault; write-back responses are not evaluated |
 
 ## Repository Layout
 
-```
-rtl/v2/af2_top.sv          the core with its AXI4 port; af2_*.sv in the same directory belong to it
-docs/V2_ARCHITECTURE.md    interfaces between core, FPU and memory system
-fpga/arty_linux            Linux system for the Arty A7-100T: UART, PLIC, timer, boot ROM with serial loader
-fpga/arty_ddr              DDR3 controller (Xilinx MIG), clock crossing and memory test
-fpga/arty_bench            the core with block RAM, CoreMark and Dhrystone
-sw/linux                   kernel configuration, first process, device tree, firmware build
-verif                      test benches
+```text
+5-SIPP-AF/
+├── rtl/v2/                 the core
+│   ├── af2_top.sv          top module with the AXI4 port
+│   ├── af2_core.sv         pipeline
+│   ├── af2_fpu.sv          floating-point unit
+│   ├── af2_tage.sv         branch predictor
+│   └── af2_mem_*.sv        caches, TLBs, page-table walker, PMP
+├── fpga/
+│   ├── arty_linux/         Linux system, build script, serial loader
+│   ├── arty_ddr/           DDR3 interface and memory test
+│   └── arty_bench/         CoreMark and Dhrystone from block RAM
+├── sw/linux/               kernel configuration, device tree, firmware build
+├── verif/                  test benches
+└── tests.md                test report
 ```
 
-The RTL in `rtl/v2` is the second generation of 5-SIPP-AF. Documents of the first one are in [docs/old-core](docs/old-core).
+## Documentation
 
----
+- [tests.md](tests.md): test report
+- [fpga/arty_ddr/README.md](fpga/arty_ddr/README.md): DDR3 interface and memory test
 
 ## License
 
-[MIT License](LICENSE). The DDR3 controller is generated by Vivado and is under the AMD/Xilinx licence; it is not part of this repository.
+[MIT License](LICENSE). The DDR3 controller is generated by Vivado under the AMD/Xilinx licence.
