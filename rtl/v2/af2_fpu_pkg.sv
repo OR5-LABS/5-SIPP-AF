@@ -1,4 +1,4 @@
-// af2_fpu_pkg.sv - operation codes of the 5-SIPP-AF v2 FPU
+// af2_fpu_pkg.sv - operation codes of the 5-SIPP-AF FPU
 package af2_fpu_pkg;
   typedef enum logic [4:0] {
     F_ADD, F_SUB, F_MUL,

@@ -206,7 +206,7 @@ hex:    mv      s3, ra                  // a0 as hexadecimal without leading zer
         addi    s4, s4, -4
         bgez    s4, 2b
         jr      s3
-hello:  .asciz "\r\n5-SIPP-AF v2 boot ROM\r\n"
+hello:  .asciz "\r\n5-SIPP-AF boot ROM\r\n"
 help:   .asciz "l = load, m = check 256 MB, j = jump\r\n"
 t_line: .asciz "DDR3 address lines: "
 t_mem:  .asciz "DDR3 data, 0x"

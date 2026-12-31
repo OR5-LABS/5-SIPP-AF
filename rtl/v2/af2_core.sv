@@ -1,4 +1,4 @@
-// af2_core.sv - 5-SIPP-AF v2: RV64IMAFDC_Zicsr_Zifencei_Zicntr, M/S/U modes, 5 stages in order.
+// af2_core.sv - 5-SIPP-AF: RV64IMAFDC_Zicsr_Zifencei_Zicntr, M/S/U modes, 5 stages in order.
 //
 // Pipeline of 5-SIPP-ESR widened to 64 bits: the next fetch address comes from registers (PC, BTB,
 // direction predictor, RAS); JAL, returns and predicted branches that the BTB missed redirect from ID; everything

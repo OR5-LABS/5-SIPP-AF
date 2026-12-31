@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mkconfig.py <riscv-arch-test checkout> <out dir> <gcc prefix> <sail_riscv_sim>
 
-DUT description of the 5-SIPP-AF v2 core for the RISC-V Architectural Certification Tests: RV64IMAFDC, M/S/U,
+DUT description of the 5-SIPP-AF core for the RISC-V Architectural Certification Tests: RV64IMAFDC, M/S/U,
 Sv39, 8 PMP entries with a 4 KB grain. Run the tests with verif/top/vtop. It starts from the checkout's own cvw-rv64gc description and changes what differs,
 so this file is the list of our architectural choices.
 """
@@ -11,7 +11,7 @@ src, name = f"{act}/config/cores/cvw/cvw-rv64gc", "sipp-af2"
 os.makedirs(out, exist_ok=True)
 
 d = yaml.safe_load(open(f"{src}/cvw-rv64gc.yaml"))
-d["name"], d["description"] = name, "5-SIPP-AF v2 (af2_top): RV64IMAFDC, M/S/U, Sv39, 8 PMP entries"
+d["name"], d["description"] = name, "5-SIPP-AF (af2_top): RV64IMAFDC, M/S/U, Sv39, 8 PMP entries"
 keep = {"I", "M", "A", "F", "D", "C", "Zcd", "Sv39", "Svade", "Zicntr", "Zicsr", "Zifencei", "Zmmul", "Zaamo", "Zalrsc", "Zca", "U", "S", "Sstvala", "Sstvecd", "Ssu64xl", "Svbare", "Sm"}
 d["implemented_extensions"] = [e for e in d["implemented_extensions"] if e["name"] in keep]
 p = d["params"]

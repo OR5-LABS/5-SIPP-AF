@@ -1,5 +1,5 @@
 // ============================================================================
-// af2_fpu.sv - F and D floating-point unit of 5-SIPP-AF v2
+// af2_fpu.sv - F and D floating-point unit of 5-SIPP-AF
 //
 // One shared multi-cycle datapath for add, mul, fma, conversions and the rounding of
 // div and sqrt, both formats. Single-precision operands are widened exactly on entry;

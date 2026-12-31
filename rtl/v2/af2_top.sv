@@ -1,4 +1,4 @@
-// af2_top.sv - 5-SIPP-AF v2: core with FPU, MMU, PMP and L1 caches behind one AXI4 master port.
+// af2_top.sv - 5-SIPP-AF: core with FPU, MMU, PMP and L1 caches behind one AXI4 master port.
 module af2_top #(
   parameter logic [63:0] RESET_PC = 64'h8000_0000, HART_ID = 64'd0,
   parameter logic [31:0] FETCH_UNC_END = 32'h8000_0000

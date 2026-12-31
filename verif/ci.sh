@@ -10,4 +10,4 @@ echo "== lockstep"; bash "$D"/lockstep/build.sh "$W"/lockstep > "$W"/lockstep.lo
 for f in 0x1FF 0x1F9 0x1D0; do "$W"/lockstep/cosim 1 20 5000 $f; done
 echo "== directed privilege test on af2_top"; bash "$D"/top/build.sh "$W"/top > "$W"/top.log 2>&1 || { tail -20 "$W"/top.log; exit 1; }
 bash "$D"/top/priv.sh "$W"/top/vtop "$W"/priv 2>&1 | grep -v "RWX permissions"
-echo "== v2 checks passed"
+echo "== all checks passed"

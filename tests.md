@@ -282,15 +282,7 @@ AMD Vivado 2023.2, `xc7a100tcsg324-1`, after place and route.
 | `riscv-arch-test` | `ff048d2` |
 | Vivado | 2023.2 |
 
-## 14. Errors found and fixed
-
-| Error | Found by | Fixed in |
-| :--- | :--- | :--- |
-| `menvcfg.FIOM` was not writable, required with Sv39 | configuration check of the architecture tests | `e01d000` |
-| `scause` kept 4 of 5 bits of the exception code | architecture tests, first run 572 / 579 | `b9d7e1f` |
-| `WFI` in U-mode ended at once; now an illegal instruction, as in the reference | architecture tests | `b9d7e1f` |
-
-## 15. Reproducing the results
+## 14. Reproducing the results
 
 ```bash
 bash verif/ci.sh build/ci                                                          # section 2

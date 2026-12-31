@@ -1,4 +1,4 @@
-// arty_linux_top.sv - Digilent Arty A7-100T: 5-SIPP-AF v2 with 256 MB DDR3, for OpenSBI and Linux.
+// arty_linux_top.sv - Digilent Arty A7-100T: 5-SIPP-AF with 256 MB DDR3, for OpenSBI and Linux.
 // LEDs: 0 memory calibrated, 1 core out of reset, 2 powered off, 3 blinks about once per second.
 // The red RESET button and a software reset (SBI) restart the core at the boot ROM; memory keeps its contents
 // after a software reset.

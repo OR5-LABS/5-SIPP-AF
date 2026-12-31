@@ -1,4 +1,4 @@
-// af2_pkg.sv - types and constants of the 5-SIPP-AF v2 core (RV64IMAFDC, M/S/U modes).
+// af2_pkg.sv - types and constants of the 5-SIPP-AF core (RV64IMAFDC, M/S/U modes).
 `ifndef AF2_PKG_SV
 `define AF2_PKG_SV
 package af2_pkg;

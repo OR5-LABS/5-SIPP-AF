@@ -1,4 +1,4 @@
-// af2_mem_pkg.sv - types of the 5-SIPP-AF v2 memory system.
+// af2_mem_pkg.sv - types of the 5-SIPP-AF memory system.
 `ifndef AF2_MEM_PKG_SV
 `define AF2_MEM_PKG_SV
 package af2_mem_pkg;

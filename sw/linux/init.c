@@ -1,4 +1,4 @@
-// init.c - first process for the Linux bring-up of 5-SIPP-AF v2: prints what it finds, checks a few things the
+// init.c - first process for the Linux bring-up of 5-SIPP-AF: prints what it finds, checks a few things the
 // hardware must get right, then runs a small command loop on the console.
 #include <errno.h>
 #include <fcntl.h>

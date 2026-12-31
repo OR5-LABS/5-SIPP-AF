@@ -1,4 +1,4 @@
-// af2_mem_top.sv - memory system of 5-SIPP-AF v2: I-cache, D-cache, TLBs, Sv39 walker, PMP and
+// af2_mem_top.sv - memory system of 5-SIPP-AF: I-cache, D-cache, TLBs, Sv39 walker, PMP and
 // AXI4 master (64-bit data, 32-bit address, ARID 0: instructions, ARID 1: data; AWID 0).
 // SFENCE.VMA drops both TLBs whatever
 // its operands are. FENCE.I writes back the D-cache, waits for the memory, then empties the I-cache.

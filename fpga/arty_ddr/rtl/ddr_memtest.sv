@@ -1,4 +1,4 @@
-// ddr_memtest.sv - writes and checks the whole memory through AXI4 with the bursts of the 5-SIPP-AF v2
+// ddr_memtest.sv - writes and checks the whole memory through AXI4 with the bursts of the 5-SIPP-AF
 // caches: 64-byte lines, write INCR, read WRAP, one access at a time. Four tests:
 //   0 address in the data, 1 its complement, 2 pseudo-random data with scattered line order and every
 //   wrap start, 3 byte strobes: even bytes are overwritten, odd bytes must keep the data of test 2.

@@ -1,7 +1,7 @@
 /dts-v1/;
 / {
 	#address-cells = <2>; #size-cells = <2>;
-	model = "5-SIPP-AF v2 on Arty A7-100T"; compatible = "or5,5-sipp-af-v2";
+	model = "5-SIPP-AF on Arty A7-100T"; compatible = "or5,5-sipp-af-v2";
 	chosen { bootargs = "earlycon=sbi console=ttyS0,115200 INIT_ARGS"; stdout-path = "serial0:115200n8"; };
 	aliases { serial0 = &uart0; };
 	cpus {
